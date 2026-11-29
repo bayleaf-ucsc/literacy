@@ -39,10 +39,10 @@ class HomeA extends Explorable {
   static prediction = {
     question: 'You have an ordinary 16 GB laptop. Can it run an 8-billion-parameter model itself, with no cloud involved?',
     options: [
-      { label: 'Yes: at 4 bits it needs about 5 GB', correct: true, feedback: 'Right. 8 billion parameters × 4 bits ÷ 8 = 4 GB of weights, plus some room for context, about 5 GB. That leaves plenty for the operating system and your other apps.' },
-      { label: 'No: models like that need data-center hardware', feedback: 'Training them does. Running one is another matter: 8 billion × 4 bits ÷ 8 = 4 GB of weights, about 5 GB with context, which an ordinary laptop holds comfortably. The arithmetic from Act I applies.' },
+      { label: 'Yes: a laptop can hold a model that size', correct: true, feedback: 'Right. 8 billion parameters × 4 bits ÷ 8 = 4 GB of weights, plus about 20% working room, about 5 GB. That leaves plenty for the operating system and your other apps.' },
+      { label: 'No: models like that need data-center hardware', feedback: 'Training them does. Running one is another matter: 8 billion × 4 bits ÷ 8 = 4 GB of weights, about 5 GB with working room, which an ordinary laptop holds comfortably. The arithmetic from Act I applies.' },
     ],
-    after: 'Now try other devices and models. Pouch is experimental, and every budget and speed here is a rough rule of thumb.',
+    after: 'Estimate a 70B model’s memory, then change the device, precision (try one besides 4-bit) and model until a request has taken all three routes: a tab, localhost and BayLeaf Sealed. Read all three trust roots and name your own; every budget and speed here is a rough rule of thumb, and Pouch is experimental.',
   };
 
   static literacies = {
@@ -73,7 +73,6 @@ class HomeA extends Explorable {
     .rootbox button { margin-top: 0.35rem; font-size: 0.82rem; padding: 0.15rem 0.5rem; }
     .rootbox p { margin: 0.4rem 0 0; font-size: 0.85rem; }
     .you { text-align: center; font-size: 0.85rem; color: var(--lit-muted); margin: 0.6rem 0 0.35rem; }
-    .goals { font-size: 0.88rem; margin-top: 0.6rem; }
     .ask { margin-bottom: 0.75rem; font-size: 0.92rem; }
     .ask label { display: block; margin-bottom: 0.35rem; }
     .ask input[type=text] { flex: 1 1 8rem; min-width: 0; padding: 0.3rem 0.5rem; border: 1px solid var(--lit-border); border-radius: var(--lit-radius); background: var(--lit-bg); }
@@ -110,7 +109,6 @@ class HomeA extends Explorable {
       const el = h('div', { class: 'rootbox' }, h('h3', {}, r.root), h('div', { class: 'prov' }, r.provider), btn, p);
       return { id: r.id, el };
     });
-    this.goals = h('p', { class: 'goals muted' });
 
     // Count: extend the prediction's arithmetic to a bigger model before the table reveals it.
     this.guessed = false;
@@ -119,6 +117,7 @@ class HomeA extends Explorable {
     this.guessOut = h('p', { class: 'out', 'aria-live': 'polite' });
     const guessBox = h('div', { class: 'card ask' },
       h('label', { for: 'gb' }, h('strong', {}, 'Estimate first: '), 'how many GB does a 70B model need at 4-bit?'),
+      h('p', { class: 'muted', style: 'margin:0 0 .4rem;font-size:.88rem' }, 'Recall from Act I: memory ≈ parameters × bits ÷ 8 bytes, plus about 20% working room.'),
       h('div', { class: 'row' }, this.guessIn, h('button', { type: 'button', onclick: () => this.checkGuess() }, 'Show the table')),
       this.guessOut);
     // Write: the learner's own trust roots.
@@ -131,7 +130,8 @@ class HomeA extends Explorable {
 
     root.append(
       guessBox,
-      h('div', { class: 'ctl' }, h('label', {}, h('span', {}, 'Device memory'), this.devOut), this.devInput),
+      h('div', { class: 'ctl' }, h('label', {}, h('span', {}, 'Device memory'), this.devOut), this.devInput,
+        h('small', { class: 'muted' }, 'Rough budgets: a browser tab can use about 25% of memory, at most 4 GB; a local server about 70%.')),
       h('div', { class: 'row seg ctl', role: 'group', 'aria-label': 'Precision' }, h('span', {}, 'Precision:'), ...this.bitBtns),
       h('div', { style: 'overflow-x:auto' }, h('table', {},
         h('caption', { class: 'muted', style: 'text-align:left;font-size:.85rem' }, 'Pick a model. Memory = parameters × bits ÷ 8, plus ~20% for context.'),
@@ -141,7 +141,6 @@ class HomeA extends Explorable {
       h('div', { class: 'you' }, 'You choose a provider; each adds a root to trust, and your device and browser sit under all of them'),
       h('div', { class: 'roots' }, this.boxes.map(b => b.el)),
       mineBox,
-      this.goals,
     );
     this.update(false);
   }
@@ -149,11 +148,13 @@ class HomeA extends Explorable {
   checkGuess() {
     const g = parseFloat(this.guessIn.value.replace(/[^\d.]/g, ''));
     if (!(g > 0)) { this.guessOut.textContent = 'Enter a number of gigabytes, such as 20.'; return; }
-    const n = need(70, 4), off = Math.max(g / n, n / g);
+    const n = need(70, 4), off = Math.max(g / n, n / g), d = DEVICES[this.dev];
     this.guessOut.replaceChildren(
       h('strong', {}, `About ${nice(n)} GB: `), `70 billion × 4 bits ÷ 8 = 35 GB of weights, plus ~20%. `,
-      `You said ${nice(g)} GB, ${off < 1.25 ? 'close.' : `off by a factor of about ${nice(off)}.`} `,
-      h('span', { class: 'muted' }, 'More than a 32 GB laptop can spare.'));
+      `You said ${nice(g)} GB, ${off <= 1.05 ? 'exactly.' : off < 1.25 ? 'close.' : `off by a factor of about ${nice(off)}.`} `,
+      h('span', { class: 'muted' }, n <= machineBudget(d.gb)
+        ? `A ${d.gb} GB ${d.label} could spare about ${nice(machineBudget(d.gb))} GB for it.`
+        : `More than a ${d.gb} GB ${d.label} can spare (about ${nice(machineBudget(d.gb))} GB).`));
     this.guessed = true;
     this.update(true, false);
   }
@@ -188,7 +189,7 @@ class HomeA extends Explorable {
     const speed = route === 'bayleaf' ? 'speed set by the data-center hardware'
       : `roughly ${Math.max(1, Math.round(d.bw * 0.7 / (this.model * this.bits / 8)))} tokens per second on this device`;
     const why = route === 'browser' ? `It fits within the roughly ${nice(browserBudget(d.gb))} GB a page can use here.`
-      : route === 'machine' ? `Too big for a tab (about ${nice(browserBudget(d.gb))} GB), but within the roughly ${nice(machineBudget(d.gb))} GB a local server can use.`
+      : route === 'machine' ? `A tab can use only about ${nice(browserBudget(d.gb))} GB here${this.guessed ? `; this needs ${nice(n)}` : ''}. It fits within the roughly ${nice(machineBudget(d.gb))} GB a local server can use.`
       : `More than this device can hold (about ${nice(machineBudget(d.gb))} GB to spare), so it would go to BayLeaf Sealed, if Sealed offers a model that size. Or try a smaller model: it may be enough for the task.`;
     this.route.replaceChildren(
       h('div', {}, h('strong', {}, `${sizeText(this.model)} at ${this.bits}-bit ${this.guessed ? `needs about ${nice(n)} GB` : 'needs ? GB (estimate above)'}. `), why),
@@ -198,11 +199,21 @@ class HomeA extends Explorable {
 
     const done = this.seenRoutes.size + this.read.size + (this.triedBits ? 1 : 0) + (this.guessed ? 1 : 0) + (this.named ? 1 : 0);
     const total = 9;
-    this.goals.textContent = `${this.guessed ? 'Estimated.' : 'Estimate the 70B memory.'} Routes reached: ${this.seenRoutes.size} of 3. Trust roots read: ${this.read.size} of 3. ${this.triedBits ? 'Tried another precision.' : 'Try another precision.'} ${this.named ? 'Named your roots.' : 'Name your own roots.'}`;
+    const ROUTE_NAMES = { browser: 'tab', machine: 'localhost', bayleaf: 'BayLeaf Sealed' };
+    const routesLeft = ROOTS.filter(x => !this.seenRoutes.has(x.id)).map(x => ROUTE_NAMES[x.id]);
+    const rootsLeft = ROOTS.filter(x => !this.read.has(x.id)).map(x => x.root.toLowerCase().replace(/^bayleaf/, 'BayLeaf'));
+    const left = [
+      !this.guessed && 'estimate the 70B memory',
+      routesLeft.length && `reach the ${routesLeft.join(', ')} route${routesLeft.length > 1 ? 's' : ''}`,
+      rootsLeft.length && `read what you trust under ${rootsLeft.join(', ')}`,
+      !this.triedBits && 'try a precision besides 4-bit',
+      !this.named && 'name your own trust roots',
+    ].filter(Boolean);
     if (done === total) {
       this.complete('By this rough memory check, a model that fits can run on your own device, though you still trust the page or server software you run it with; for what does not fit, a smaller model may be enough, or you can choose a provider built so it cannot read you.');
-    } else if (user) {
-      this.progress(done, total, this.goals.textContent);
+    } else {
+      const s = left.join('; ');
+      this.progress(done, total, s[0].toUpperCase() + s.slice(1) + '.');
     }
   }
 }

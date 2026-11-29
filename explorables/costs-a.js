@@ -20,7 +20,7 @@ const GOALS = [
   ['price', 'Move a price slider'],
   ['tokens', 'Move a tokens-per-task slider'],
   ['lwin', 'Find settings where Model L is the cheaper one per task'],
-  ['even', 'Move a slider to the break-even point (within 5%)'],
+  ['even', 'Move a slider to the break-even point (within 10%)'],
   ['rule', 'Write your rule of thumb for when to pay more'],
 ];
 // Accepts "20000", "20,000", "20k" or "0.2M".
@@ -34,7 +34,9 @@ const words = str => str.trim().split(/\s+/).filter(Boolean).length;
 const toPos = (v, [lo, hi]) => Math.round(1000 * Math.log(v / lo) / Math.log(hi / lo));
 const fromPos = (p, [lo, hi]) => lo * Math.pow(hi / lo, p / 1000);
 const nice = x => Number(x.toPrecision(2));
-const usd = x => x >= 0.01 ? `$${x.toFixed(2)}` : x >= 0.0001 ? `$${x.toFixed(4)}` : 'under $0.0001';
+// Pass the smaller of two amounts as `ref` so both cards round to the same decimals.
+const usd = (x, ref = x) => x < 0.0001 ? 'under $0.0001' : `$${x.toFixed(ref >= 0.01 ? 2 : 4)}`;
+const pct = x => `${x >= 0.01 ? nice(x * 100) : 'under 1'}%`;
 const price = x => `$${x < 1 ? x.toFixed(2) : nice(x)}`;
 const times = x => x >= 10 ? `${Math.round(x)}x` : `${nice(x)}x`;
 const wh = j => { const w = j / 3600; return w >= 1 ? `${nice(w)} Wh` : `${nice(w * 1000)} mWh`; };
@@ -54,7 +56,7 @@ class CostsA extends Explorable {
       { label: 'Model S: a 20x price gap is hard to beat', feedback: 'The bill is price times tokens. S pays one twentieth the price for thirty times the tokens, so it spends 30 ÷ 20 = 1.5 times as much as L. A per-token price on its own says nothing about the cost of a task.' },
       { label: 'Model L: 30x fewer tokens outweighs a 20x price', correct: true, feedback: 'Right: the bill is price times tokens. Thirty times fewer tokens beats a twenty times higher price, so L finishes the job for about two thirds of what S spends. A wiser model can be the thrifty one.' },
     ],
-    after: 'Now move the prices and token counts yourself. This toy bills every token at one blended rate (real bills price input, cached and output tokens differently), and its prices and energy are illustrative, not quotes for real products.',
+    after: 'Estimate the break-even, then move a price and a token count until Model L is the cheaper one, move a slider until the two costs meet (within 10%), and write your rule of thumb. This toy bills every token at one blended rate (real bills price input, cached and output tokens differently), and its prices and energy are illustrative.',
   };
 
   static literacies = {
@@ -143,7 +145,7 @@ class CostsA extends Explorable {
       this.guessOut);
     // Write: a rule of thumb in the learner's own words.
     this.ruleIn = h('input', { type: 'text', id: 'rule', autocomplete: 'off', placeholder: 'Pay for L when ...',
-      oninput: () => { const ok = words(this.ruleIn.value) >= 5; if (ok !== !!this.got.rule) { this.got.rule = ok; this.touched = true; this.update(false); } } });
+      oninput: () => { const ok = words(this.ruleIn.value) >= 5; if (ok !== !!this.got.rule) { this.got.rule = ok; this.update(false); } } });
     this.ruleOut = h('p', { class: 'out muted' });
     const ruleBox = h('div', { class: 'card ask' },
       h('label', { for: 'rule' }, h('strong', {}, 'Your rule of thumb: '), 'in one line, when is the pricier model worth it?'),
@@ -172,11 +174,11 @@ class CostsA extends Explorable {
     const cross = pL * tL / pS; // L's cost ÷ S's price, in tokens
     const off = Math.max(g / cross, cross / g);
     this.guessOut.replaceChildren(
-      h('strong', {}, `Break-even: about ${nice(cross).toLocaleString()} tokens. `),
+      h('strong', {}, `Break-even at the settings when you estimated: about ${nice(cross).toLocaleString()} tokens. `),
       `You said ${nice(g).toLocaleString()}: ${off < 1.25 ? 'close.' : `off by a factor of about ${nice(off)}.`} `,
       h('span', { class: 'muted' }, `Shortcut: L’s tokens × (L’s price ÷ S’s price) = ${nice(tL).toLocaleString()} × ${nice(pL / pS)}.`));
     this.got.guess = true;
-    this.touched = true;
+   
     this.chartBox.hidden = false;
     this.update(false);
   }
@@ -196,8 +198,8 @@ class CostsA extends Explorable {
     const { pS, pL, tS, tL } = this.st;
     const cS = pS * tS / 1e6, cL = pL * tL / 1e6;
     const ratio = cS / cL;
-    const even = Math.abs(ratio - 1) < 0.05;
-    if (ratio > 1.05) this.got.lwin = true;
+    const even = Math.abs(ratio - 1) < 0.1;
+    if (ratio > 1.1) this.got.lwin = true;
     if (even && fromSlider) this.got.even = true;
 
     this.presetBtns.forEach((b, i) => b.setAttribute('aria-pressed', String(Object.keys(PRESETS)[i] === this.preset)));
@@ -207,15 +209,16 @@ class CostsA extends Explorable {
     this.sliders.tL.out.textContent = nice(tL).toLocaleString();
     for (const [key, { input, out }] of Object.entries(this.sliders))
       input.setAttribute('aria-valuetext', key.startsWith('p') ? `${out.textContent} per million tokens` : `${out.textContent} tokens`);
-    this.cost_s.textContent = usd(cS);
-    this.cost_l.textContent = usd(cL);
-    this.per1k_s.textContent = `${usd(cS * 1000)} per 1,000 tasks`;
-    this.per1k_l.textContent = `${usd(cL * 1000)} per 1,000 tasks`;
-    this.card_s.toggleAttribute('data-win', ratio < 0.95);
-    this.card_l.toggleAttribute('data-win', ratio > 1.05);
+    const lo = Math.min(cS, cL);
+    this.cost_s.textContent = usd(cS, lo);
+    this.cost_l.textContent = usd(cL, lo);
+    this.per1k_s.textContent = `${usd(cS * 1000, lo * 1000)} per 1,000 tasks`;
+    this.per1k_l.textContent = `${usd(cL * 1000, lo * 1000)} per 1,000 tasks`;
+    this.card_s.toggleAttribute('data-win', ratio < 0.9);
+    this.card_l.toggleAttribute('data-win', ratio > 1.1);
 
     const winner = even ? 'About even: this is the break-even point.'
-      : ratio > 1 ? `Model L is ${times(ratio)} cheaper per task.` : `Model S is ${times(1 / ratio)} cheaper per task.`;
+      : ratio > 1 ? `Model L is cheaper per task: it costs ${pct(1 / ratio)} of what S costs.` : `Model S is cheaper per task: it costs ${pct(ratio)} of what L costs.`;
     this.verdict.replaceChildren(h('strong', {}, winner));
     this.eq.textContent = `S's cost ÷ L's cost = (S's tokens ÷ L's) × (S's price ÷ L's) = ${nice(tS / tL)} × ${nice(pS / pL)} = ${nice(ratio)}`;
 
@@ -238,9 +241,9 @@ class CostsA extends Explorable {
     this.goalList.replaceChildren(...GOALS.map(([k, label]) => h('li', { class: this.got[k] ? 'done' : '' }, h('span', { class: 'sr' }, this.got[k] ? 'Done: ' : 'To do: '), label)));
     if (done === GOALS.length) {
       this.complete('In this toy, price per token is half the story: cost per task is price times tokens, so a pricier model that takes a shorter path can be the cheaper, and sometimes the lower-energy, choice. Whether either answer is good enough is a separate question.');
-    } else if (fromSlider || this.touched || this.preset === 'agent') {
-      const next = GOALS.find(([k]) => !this.got[k]);
-      this.progress(done, GOALS.length, `${done} of ${GOALS.length}. Next: ${next[1].toLowerCase()}.`);
+    } else {
+      const left = GOALS.filter(([k]) => !this.got[k]).map(([, label], i) => i ? label[0].toLowerCase() + label.slice(1) : label);
+      this.progress(done, GOALS.length, `${left.join('; ')}.`);
     }
   }
 

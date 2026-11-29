@@ -9,6 +9,7 @@ const ROUNDS = [
   { ctx: 'I walked down to the bank to', cands: [[' deposit', .30], [' fish', .10], [' meet', .12], [' watch', .08], ['anything else', .40]],
     note: 'Two readings of "bank" stay alive at once: money and river. The model does not have to decide yet, so it keeps both.' },
   { ctx: 'My favorite color is', cands: [[' blue', .32], [' green', .14], [' red', .10], [' purple', .09], ['anything else', .35]],
+    predicted: true,
     note: 'Nothing in the context settles this, so the spread is wide. Any single answer here is mostly an accident of sampling.' },
   { ctx: 'The capital of France is', cands: [[' Paris', .86], [' a', .05], [' the', .03], [' located', .02], ['anything else', .04]],
     note: 'Peaked, but not 100%: " a" (as in "a city of...") is a grammatical way to go on. The model scores continuations, not facts.' },
@@ -19,6 +20,21 @@ const ROUNDS = [
 
 const pct = x => `${Math.round(100 * x)}%`;
 const show = t => t.replace(/^ /, '·');
+const HIGH_T = 1.5;
+
+// One simulated draw. Low temperature always takes the top listed token;
+// high temperature reshapes the scores (p to the power 1/T) and samples.
+function draw(model, topJ, temp) {
+  if (temp === 'low') return topJ;
+  const w = model.map(p => p ** (1 / HIGH_T));
+  let x = Math.random() * w.reduce((a, b) => a + b, 0);
+  for (let j = 0; j < w.length; j++) { x -= w[j]; if (x <= 0) return j; }
+  return w.length - 1;
+}
+
+// "contexts 3–4", "context 4", or nothing once the last is reached.
+const later = from => from > ROUNDS.length ? null
+  : from === ROUNDS.length ? `context ${from}` : `contexts ${from}–${ROUNDS.length}`;
 
 class DistributionsB extends Explorable {
   static prediction = {
@@ -29,7 +45,7 @@ class DistributionsB extends Explorable {
       { label: 'Well under half: the context leaves it open', correct: true,
         feedback: 'Nothing in the context picks a color, so the toy model spreads its probability out. Its numbers are illustrative, not measured from a real model. A chat reply can sound just as sure either way, because it shows one pick, not the spread.' },
     ],
-    after: 'Now be the model. For each context, write the word you would put next, spread your weight across the candidates, then compare.',
+    after: 'Be the model for four contexts: write the word you would put next, spread your weight across the candidates, lock it in and compare. Once, after a lock-in, also draw a simulated sample at low and at high temperature.',
   };
 
   static literacies = {
@@ -63,6 +79,7 @@ class DistributionsB extends Explorable {
   mount(root) {
     this.i = 0;
     this.results = [];
+    this.sampled = { low: false, high: false };
     this.box = h('div', { class: 'stack' });
     root.append(this.box);
     this.renderRound();
@@ -70,6 +87,7 @@ class DistributionsB extends Explorable {
 
   renderRound() {
     const r = ROUNDS[this.i];
+    this.next = null;
     const w = r.cands.map(() => 20);
     let touched = false;
     const outs = r.cands.map(() => h('output', { class: 'num' }));
@@ -97,14 +115,20 @@ class DistributionsB extends Explorable {
     this.box.replaceChildren(
       this.stepper(),
       h('div', { class: 'card' },
-        h('div', { class: 'label' }, r.decision ? `Context ${this.i + 1} of ${ROUNDS.length}: a decision` : `Context ${this.i + 1} of ${ROUNDS.length}`),
+        h('div', { class: 'label' }, `Context ${this.i + 1} of ${ROUNDS.length}`,
+          r.decision ? ': a decision' : r.predicted ? ': the one you predicted' : ''),
+        r.decision ? h('p', { class: 'muted', style: { margin: '0 0 0.5rem', fontSize: '0.85rem' } },
+          'Read this one as a decision model would (see the decision-models aside above): only the scores for a fixed set of labels matter.') : null,
         h('p', { class: 'ctx', style: { margin: '0 0 0.75rem' } }, r.ctx, ' ', h('span', { class: 'slot' }, '?')),
         h('label', { class: 'row mine', style: { marginBottom: '0.75rem' } }, h('span', {}, 'You write next:'), word),
         h('div', { class: 'label' }, 'You are the model: how likely is each next token?'),
+        h('p', { class: 'muted', style: { margin: '0 0 0.5rem', fontSize: '0.85rem' } },
+          'Sliders are relative: lower the others to make one dominate. "anything else" lumps together every other token in the vocabulary.'),
         alloc,
         h('div', { class: 'row', style: { marginTop: '0.75rem' } }, lock, hint)),
       reveal);
-    this.progress(this.results.length, ROUNDS.length, `Context ${this.i + 1} of ${ROUNDS.length}: spread your weight and lock it in.`);
+    this.progress(this.results.length, ROUNDS.length,
+      [`write your next word for context ${this.i + 1}, spread your weight and lock it in`, later(this.i + 2)].filter(Boolean).join('; then '));
   }
 
   reveal(host, r, mine, word) {
@@ -130,20 +154,50 @@ class DistributionsB extends Explorable {
             h('div', { class: 'bar model', style: { width: pct(p), height: '0.5rem' } })),
           h('span', { class: 'num' }, `${pct(mine[j])} / ${pct(p)}`)])),
         h('p', { style: { margin: '0.6rem 0 0' } }, h('strong', {}, `Comparison: you share ${pct(overlap)} of your weight with the toy model. `), r.note),
+        h('p', { class: 'muted', style: { margin: '0.4rem 0 0', fontSize: '0.85rem' } },
+          'Shared weight is where the two bar sets overlap: for each token take the smaller of your share and the model\'s, then add them up. 100% would mean identical spreads.'),
+        r.predicted ? h('p', { style: { margin: '0.4rem 0 0' } }, `This is the context you predicted: its top word, "${top.trim()}", gets ${pct(model[topJ])}.`) : null,
         h('p', { style: { margin: '0.4rem 0 0' } }, yours, ' Your word is one pick, like one word of a chat reply.'),
         h('p', { class: 'muted', style: { margin: '0.4rem 0 0', fontSize: '0.85rem' } }, 'Toy numbers, illustrative only. Disagreeing with them is not an error: they are not a gold standard.')),
       h('div', { class: 'shown' },
         r.decision ? [h('strong', {}, 'A decision model reads off: '), r.cands.slice(0, -1).map(([t, p]) => `${t.trim()} ${pct(p)}`).join(', '),
              `. The other ${pct(r.cands.at(-1)[1])} fell outside the three labels and is usually set aside before the scores are compared.`]
           : [h('strong', {}, 'A chat product at low temperature shows only: '), h('span', { class: 'mono' }, `"${r.ctx}${top}"`),
-             ` The other ${pct(1 - r.cands[topJ][1])} of the next-token distribution never reaches you.`]),
-      last ? this.summary() : h('div', {}, h('button', { type: 'button', class: 'primary', onclick: () => { this.i++; this.renderRound(); } }, 'Next context')),
+             ` The other ${pct(1 - r.cands[topJ][1])} of the next-token distribution never reaches you.`,
+             model.at(-1) > model[topJ] ? ` "anything else" (${pct(model.at(-1))}) adds up to more than "${top.trim()}", but it is thousands of different tokens lumped together, and none of them alone comes close.` : null]),
+      r.decision ? null : this.sampler(r, model, topJ),
+      last ? this.summary() : h('div', {}, this.next = h('button', { type: 'button', class: 'primary', onclick: () => { this.i++; this.renderRound(); } }, 'Next context')),
     ));
     if (last) {
       this.complete('Some contexts are nearly settled and some are wide open, but a chat reply sounds equally sure in both. Each word of a reply is one draw (or, at low temperature, the top pick) from a spread like these, and the reply hides the spread. Next-token scores are not calibrated confidence in a whole answer, but they are evidence the interface usually leaves out.');
     } else {
-      this.progress(this.results.length, ROUNDS.length, `${this.results.length} of ${ROUNDS.length} contexts compared.`);
+      this.afterLock();
     }
+  }
+
+  // Simulated sampling: the first round must try both temperatures before moving on.
+  sampler(r, model, topJ) {
+    const draws = { low: [], high: [] };
+    const outs = { low: h('span', { class: 'mono' }), high: h('span', { class: 'mono' }) };
+    const go = temp => {
+      const j = draw(model, topJ, temp);
+      draws[temp].push(j === model.length - 1 ? '(some other token)' : r.cands[j][0].trim());
+      outs[temp].textContent = draws[temp].slice(-6).join(', ');
+      this.sampled[temp] = true;
+      this.afterLock();
+    };
+    return h('div', { class: 'card' },
+      h('div', { class: 'label' }, 'Sample from the toy model (simulated)'),
+      h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => go('low') }, 'Draw at low temperature'), outs.low),
+      h('div', { class: 'row', style: { marginTop: '0.4rem' } }, h('button', { type: 'button', onclick: () => go('high') }, `Draw at high temperature (${HIGH_T})`), outs.high),
+      h('p', { class: 'muted', style: { margin: '0.5rem 0 0', fontSize: '0.85rem' } },
+        'Low temperature takes the top listed token every time. High temperature flattens the scores, so the tail gets drawn more often. Draw a few times and compare.'));
+  }
+
+  afterLock() {
+    const todo = [!this.sampled.low && 'draw a sample at low temperature', !this.sampled.high && 'draw one at high temperature'].filter(Boolean);
+    if (this.next) this.next.disabled = todo.length > 0;
+    this.progress(this.results.length, ROUNDS.length, [...todo, 'press Next context', later(this.i + 2)].filter(Boolean).join('; '));
   }
 
   summary() {

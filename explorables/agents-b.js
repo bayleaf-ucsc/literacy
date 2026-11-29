@@ -13,7 +13,7 @@ const TRACE = [
       { label: 'The model keeps writing, and imagines what the calendars say', correct: false,
         feedback: 'That would be a guess dressed up as a lookup. A trained agent stops at the end-of-call marker instead.' },
       { label: 'Generation pauses; the app runs the search and pastes the result into the context', correct: true,
-        feedback: 'Right. The model only writes a description of the action. Software around it carries it out, and the result becomes more text for the model to read.' },
+        feedback: 'Right. The model only writes a description of the action. The app, the software running the model, carries it out, and the result becomes more text for the model to read.' },
     ] } },
   { kind: 'result', tokens: 150, text: 'Friday, both free:\n  09:00 to 09:30\n  10:00 to 10:30\n  14:00 to 15:00' },
   { kind: 'think', tokens: 95, text: '9:00 is early and Priya teaches at 9:30. 10:00 fits 30 minutes. Move the event there.' },
@@ -27,10 +27,10 @@ const TRACE = [
     ] } },
   { kind: 'think', tokens: 110, text: 'Moved. The calendar did not notify her, so send a short, friendly email. Keep the tone casual; they meet weekly.' },
   { kind: 'call', tokens: 85, chip: 'Sent an email', text: 'email.send(to="priya@example.edu",\n  subject="Moving our 1:1 to Friday",\n  body="Hi Priya, I moved our Thursday 1:1 to Friday 10:00 to 10:30. Hope that works! If not, just pick another time.")',
-    ask: { q: 'This email goes out in your name. Who has read it before it is sent?', options: [
-      { label: 'You have: the app shows it to you first', correct: false,
+    ask: { q: 'Your screen now says "Sent an email". This email went out in your name. Who read it before it was sent?', options: [
+      { label: 'You did: the app showed it to you first', correct: false,
         feedback: 'Some apps do ask before sending, but this one did not. Look at your screen pane: you have seen a label, not the email.' },
-      { label: 'Only the model: you will see at most a small "Sent an email" label', correct: true,
+      { label: 'Only the model: all you got was the small "Sent an email" label', correct: true,
         feedback: 'Right. Whether an agent asks before acting is a setting someone chose, often not you. Here the email was written and sent to Priya before you saw a word of it.' },
     ] } },
   { kind: 'result', tokens: 18, text: '{"sent": true, "id": "msg_40117"}' },
@@ -109,7 +109,9 @@ class AgentsB extends Explorable {
     .b.think { border-color: var(--lit-teach); } .b.call { border-color: var(--lit-argue); }
     .b.result { border-color: var(--lit-muted); } .b.reply { border-color: var(--lit-work); } .b.user { border-color: var(--lit-teach); }
     .b .t { font-size: 0.75rem; color: var(--lit-muted); display: flex; justify-content: space-between; gap: 0.5rem; }
-    .b pre { margin: 0.15rem 0 0; white-space: pre-wrap; font: 0.8rem/1.4 var(--lit-font-mono); }
+    .b pre { margin: 0.15rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 0.8rem/1.4 var(--lit-font-mono); }
+    .grid2 > .pane { min-width: 0; }
+    .ctx { overflow-x: hidden; }
     .b.new { outline: 2px solid var(--lit-work); }
     .reread { font-size: 0.75rem; color: var(--lit-muted); text-align: center; border-top: 1px dashed var(--lit-border); padding-top: 0.15rem; }
     .controls { margin-top: 0.75rem; }
@@ -192,7 +194,7 @@ class AgentsB extends Explorable {
     this.ctx.scrollTop = this.ctx.scrollHeight;
 
     const last = visible.at(-1);
-    if (this.guess == null) { this.controls.replaceChildren(this.estimateCard()); this.progress(0, ASKS + 3, 'Make your estimate, then send the request.'); return; }
+    if (this.guess == null) { this.controls.replaceChildren(this.estimateCard()); this.progress(0, ASKS + 3, 'make your estimate; send the request and step through the trace; write the approval policy; replay the request under it.'); return; }
     if (last?.ask && !this.solved.has(last)) this.controls.replaceChildren(this.askCard(last));
     else if (this.shown < TRACE.length) {
       const next = h('button', { type: 'button', class: 'primary', onclick: () => { this.shown++; this.render(); this.focusNext(); } },
@@ -208,13 +210,30 @@ class AgentsB extends Explorable {
       this.finish();
       return;
     }
-    this.progress(1 + this.solved.size, ASKS + 3, `Block ${this.shown} of ${TRACE.length}; ${this.solved.size} of ${ASKS} checkpoints answered.`);
+    this.progress(1 + this.solved.size, ASKS + 3, this.stepNote());
+  }
+
+  // What is left while stepping: the open checkpoint, or the remaining blocks,
+  // then the policy and its replay.
+  stepNote() {
+    const last = TRACE[this.shown - 1];
+    const left = ASKS - this.solved.size;
+    const now = last?.ask && !this.solved.has(last) ? 'answer the checkpoint below'
+      : `step through the trace (block ${this.shown} of ${TRACE.length}${left ? `, ${left} more ${left === 1 ? 'checkpoint' : 'checkpoints'} on the way` : ''})`;
+    return `${now}; write the approval policy; replay the request under it.`;
   }
 
   finish() {
-    if (this.replayDone) this.complete('One sentence on your screen stood on four model calls, each re-reading a growing context, and on actions outside the chat. Replaying the request under your own policy showed which of those actions waited for you and what changed, or did not, when one was refused.');
-    else if (this.policyDone) this.progress(2 + ASKS, ASKS + 3, 'Replay the request under your policy to finish.');
-    else this.progress(1 + ASKS, ASKS + 3, 'Write the approval policy to finish.');
+    if (this.replayDone) {
+      const r = this.replay, refused = r?.log.includes('no'), blocked = r?.log.includes('never');
+      const tail = refused ? ', and what changed, or did not, when you refused one.'
+        : blocked ? ', and what changed, or did not, when your policy blocked one.'
+        : '. Try refusing one, or replaying again under a stricter policy, to see where the agent stops.';
+      this.complete(`One sentence on your screen stood on four model calls, each re-reading a growing context, and on actions outside the chat. Replaying the request under your own policy showed which of those actions waited for you${tail}`);
+    }
+    else if (this.replay && !this.replay.done) this.progress(2 + ASKS, ASKS + 3, 'answer the agent\'s request in the replay (Approve or Refuse).');
+    else if (this.policyDone) this.progress(2 + ASKS, ASKS + 3, 'replay the request under your policy.');
+    else this.progress(1 + ASKS, ASKS + 3, `write the approval policy (still to choose: ${ACTIONS.filter((a, i) => !this.policy[i]).map(a => a.name).join(', ')}); replay the request under it.`);
   }
 
   estimateCard() {
@@ -234,7 +253,7 @@ class AgentsB extends Explorable {
     const fb = h('div', { 'aria-live': 'polite', style: { marginTop: '0.5rem' } });
     this.replayBox = h('div', { class: 'replay', 'aria-live': 'polite' });
     const explain = () => {
-      if (this.policy.some(p => !p)) { fb.replaceChildren(h('span', { class: 'muted' }, 'Choose for all three.')); this.renderReplay(); return; }
+      if (this.policy.some(p => !p)) { fb.replaceChildren(h('span', { class: 'muted' }, 'Choose for all three.')); this.renderReplay(); this.finish(); return; }
       const p = this.policy;
       fb.replaceChildren(h('p', { style: { margin: 0 } },
         p[0] === 'free' ? 'The agent may read Priya\'s calendar as well as yours without asking: even a lookup is an access decision. '
@@ -272,7 +291,7 @@ class AgentsB extends Explorable {
     if (r.stop != null || r.i >= ACTIONS.length) { r.done = true; this.replayDone = true; }
     this.renderReplay();
     this.replayBox.querySelector('button')?.focus();
-    if (r.done) this.finish();
+    this.finish();
   }
 
   renderReplay() {
@@ -306,7 +325,8 @@ class AgentsB extends Explorable {
       if (!o.correct) { e.currentTarget.disabled = true; return; }
       opts.querySelectorAll('button').forEach(b => { b.disabled = true; });
       this.solved.add(step);
-      fb.append(h('div', { style: { marginTop: '0.5rem' } }, h('button', { type: 'button', class: 'primary', onclick: () => { this.render(); this.focusNext(); } }, 'Continue')));
+      this.progress(1 + this.solved.size, ASKS + 3, this.stepNote());
+      fb.append(h('div', { style: { marginTop: '0.5rem' } }, h('button', { type: 'button', class: 'primary', onclick: () => { this.render(); this.focusNext(); } }, 'Next block')));
       fb.querySelector('button.primary').focus();
     } }, o.label)));
     return h('div', { class: 'card ask' }, h('strong', {}, 'Checkpoint: '), step.ask.q, opts, fb);

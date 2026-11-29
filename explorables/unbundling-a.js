@@ -23,11 +23,12 @@ const ERAS = {
       access: [['svc', 'The service’s dial-up'], ['isp', 'A local ISP'], ['campus', 'A campus modem pool']],
       content: [['svc', 'Members-only forums and chat'], ['web', 'The open web'], ['usenet', 'Usenet newsgroups']],
     },
-    check(s) {
-      if (s.content === 'svc' && s.client !== 'svc') return 'Members-only content opens only in the service’s own software.';
-      if (s.client === 'svc' && s.access !== 'svc') return 'Simplified: in this scenario the service’s software logs in only over its own network.';
-      return null;
-    },
+    rules: [
+      { tag: 'members-only content needs the service’s software', test: s => s.content === 'svc' && s.client !== 'svc',
+        why: 'Members-only content opens only in the service’s own software.' },
+      { tag: 'the service’s software logs in only over its own dial-up', test: s => s.client === 'svc' && s.access !== 'svc',
+        why: 'Simplified: in this scenario the service’s software logs in only over its own network.' },
+    ],
     offBundle: s => s.client !== 'svc' && s.access !== 'svc' && s.content !== 'svc',
   },
   2026: {
@@ -35,7 +36,7 @@ const ERAS = {
     bundle: 'One app, one subscription',
     names: { client: 'Client', access: 'Inference provider', content: 'Model' },
     notes: {
-      client: 'The app is just a client. Clients such as Open WebUI (hosted) or OpenChamber (desktop) speak a common API, so they can talk to many providers.',
+      client: 'The app is just a client. Clients such as Open WebUI (hosted) or OpenChamber (desktop) speak a common API, so they can talk to many providers. Where the client runs matters: a hosted client like Open WebUI lives on someone’s server, so (in this setup) it has no network path to your laptop; a desktop client does.',
       access: 'A provider runs the model on its machines. Marketplaces such as OpenRouter resell many providers; a campus service or your own laptop can be a provider too.',
       content: 'Closed models run only where their lab allows, though others may pass requests to the lab’s API. Open-weight models can be downloaded, so many providers (and you) can run the same one, within its license and your hardware.',
     },
@@ -44,24 +45,36 @@ const ERAS = {
       access: [['lab', 'The lab’s own servers'], ['market', 'A marketplace'], ['campus', 'A campus service'], ['laptop', 'Your laptop']],
       content: [['closed', 'The lab’s closed model'], ['openL', 'Large open-weight model'], ['openS', 'Small open-weight model']],
     },
-    check(s) {
-      if (s.client === 'lab' && s.access !== 'lab') return 'Simplified: in this scenario the lab’s app connects only to the lab’s servers.';
-      if (s.access === 'lab' && s.content !== 'closed') return 'Simplified: in this scenario the lab serves only its own closed model.';
-      if (s.content === 'closed' && s.access === 'laptop') return 'Closed weights are not handed out, so your laptop cannot host them. (Marketplaces and campus services reach them by passing requests to the lab’s API.)';
-      if (s.access === 'laptop' && s.content === 'openL') return 'This scenario’s laptop has 16 GB of memory; a large model does not fit.';
-      if (s.client === 'owui' && s.access === 'laptop') return 'Simplified: in this setup the hosted client has no network path to your laptop.';
-      return null;
-    },
+    rules: [
+      { tag: 'the lab’s app reaches only the lab’s servers', test: s => s.client === 'lab' && s.access !== 'lab',
+        why: 'Simplified: in this scenario the lab’s app connects only to the lab’s servers.' },
+      { tag: 'the lab serves only its closed model', test: s => s.access === 'lab' && s.content !== 'closed',
+        why: 'Simplified: in this scenario the lab serves only its own closed model.' },
+      { tag: 'closed weights cannot run on your laptop', test: s => s.content === 'closed' && s.access === 'laptop',
+        why: 'Closed weights are not handed out, so your laptop cannot host them. (Marketplaces and campus services reach them by passing requests to the lab’s API.)' },
+      { tag: 'a large model does not fit a 16 GB laptop', test: s => s.access === 'laptop' && s.content === 'openL',
+        why: 'This scenario’s laptop has 16 GB of memory; a large model does not fit.' },
+      { tag: 'the hosted client cannot reach your laptop', test: s => s.client === 'owui' && s.access === 'laptop',
+        why: 'Simplified: in this setup the hosted client has no network path to your laptop.' },
+    ],
     offBundle: s => s.client !== 'lab' && s.access !== 'lab' && s.content !== 'closed',
   },
 };
 
-function countWorking(era) {
-  const o = era.options; let n = 0;
+// Every rule a stack breaks, not just the first, so no reason hides behind another.
+const failures = (era, s) => era.rules.filter(r => r.test(s));
+
+function allStacks(era) {
+  const o = era.options, out = [];
   for (const [c] of o.client) for (const [a] of o.access) for (const [m] of o.content)
-    if (!era.check({ client: c, access: a, content: m })) n++;
-  return n;
+    out.push({ client: c, access: a, content: m });
+  return out;
 }
+
+const countWorking = era => allStacks(era).filter(s => !failures(era, s).length).length;
+
+// How many of the combinations break each rule (a stack can break several).
+const breakdown = era => era.rules.map(r => [r.tag, allStacks(era).filter(r.test).length]).filter(([, n]) => n);
 
 class UnbundlingA extends Explorable {
   static prediction = {
@@ -72,7 +85,7 @@ class UnbundlingA extends Explorable {
       { label: 'Not necessarily: the layers can be chosen separately', correct: true,
         feedback: 'Client, provider and model are separate layers joined by a common API. What limits your mix is mostly who may serve the model (open weights, licenses, API resale) and where it fits.' },
     ],
-    after: 'Open every layer’s note, pull each bundle apart, estimate how many mixes work, then build a stack with no piece from the lab.',
+    after: 'In both eras, read all three layer notes, slide the bundle fully apart and estimate how many mixes work before the count shows; then build a working 2026 stack with no piece from the lab.',
   };
 
   static literacies = {
@@ -121,7 +134,7 @@ class UnbundlingA extends Explorable {
     this.tabs = h('div', { class: 'eras', role: 'group', 'aria-label': 'Era' },
       ...Object.keys(ERAS).map(k => h('button', { type: 'button', 'data-era': k, onclick: () => { this.era = k; this.openNote = null; this.render(); } }, ERAS[k].title)));
     this.stack = h('div', { class: 'stack' });
-    this.slider = h('input', { type: 'range', min: 0, max: 100, step: 1, id: 'apart',
+    this.slider = h('input', { type: 'range', min: 0, max: 100, step: 1, id: 'apart', 'aria-label': 'Pull the bundle apart',
       oninput: e => { this.apart[this.era] = +e.target.value; if (+e.target.value === 100) this.unbundled.add(this.era); this.render(); } });
     this.readout = h('div');
     root.append(this.tabs, this.stack,
@@ -168,8 +181,8 @@ class UnbundlingA extends Explorable {
 
     const total = era.options.client.length * era.options.access.length * era.options.content.length;
     const working = loose ? countWorking(era) : 1;
-    const why = loose ? era.check(s) : null;
-    if (loose && !why && this.era === '2026' && era.offBundle(s)) this.freed = true;
+    const why = loose ? failures(era, s).map(r => r.why) : [];
+    if (loose && !why.length && this.era === '2026' && era.offBundle(s)) this.freed = true;
     const guess = this.est[this.era];
     const count = !loose
       ? h('div', { class: 'readout' }, h('span', { class: 'big num' }, '1'), h('span', {}, 'working stack: the one the bundle sells you'))
@@ -178,10 +191,12 @@ class UnbundlingA extends Explorable {
         h('div', { class: 'readout' },
           h('span', { class: 'big num' }, String(working)),
           h('span', {}, `working stacks out of ${total} combinations (simplified rules)`)),
-        h('div', { class: 'muted' }, `You estimated ${guess}: ${guess === working ? 'exactly right' : `off by ${Math.abs(guess - working)}`}.`));
+        h('div', { class: 'muted' }, `You estimated ${guess}: ${guess === working ? 'exactly right' : `off by ${Math.abs(guess - working)}`}.`),
+        h('div', { class: 'muted' }, `Why the other ${total - working} fail${breakdown(era).reduce((t, [, n]) => t + n, 0) > total - working ? ' (some break more than one rule)' : ''}: `,
+          breakdown(era).map(([tag, n]) => `${tag} (${n})`).join('; '), '.'));
     this.readout.replaceChildren(count,
-      loose ? h('div', { class: 'verdict', 'data-ok': String(!why), role: 'status' },
-        why ? `Will not work: ${why}` : era.offBundle(s)
+      loose ? h('div', { class: 'verdict', 'data-ok': String(!why.length), role: 'status' },
+        why.length ? `Will not work: ${why.join(' ')}` : era.offBundle(s)
           ? 'Works, and nothing in this stack comes from the original bundle.'
           : 'Works. Try swapping every layer away from the original company.') : '');
 
@@ -189,16 +204,16 @@ class UnbundlingA extends Explorable {
     if (done >= 11) {
       this.complete('Once the layers come apart, a common API lets you swap client and provider, and open weights (within their license and your hardware) let others host the model, a different freedom from the open protocols that freed the ISP.');
     } else {
+      // Name each remaining step, era by era, so nothing hides behind a count.
       const left = [];
-      if (this.opened.size < 6) {
-        const here = [...this.opened].filter(k => k.startsWith(`${this.era}:`)).length;
-        left.push(here < 3 ? `${6 - this.opened.size} notes to read` : `${6 - this.opened.size} notes to read in the other era`);
+      for (const k of Object.keys(ERAS)) {
+        const unread = LAYERS.filter(L => !this.opened.has(`${k}:${L}`)).map(L => ERAS[k].names[L].toLowerCase());
+        if (unread.length) left.push(`read the ${k} note${unread.length > 1 ? 's' : ''} on ${unread.join(', ')}`);
       }
-      if (this.unbundled.size < 2) left.push(`pull ${2 - this.unbundled.size === 2 ? 'both eras' : 'the other era'} fully apart`);
-      const unguessed = Object.keys(ERAS).filter(k => this.est[k] == null).length;
-      if (unguessed) left.push(`estimate the working stacks in ${unguessed === 2 ? 'both eras' : 'one more era'}`);
+      for (const k of Object.keys(ERAS)) if (!this.unbundled.has(k)) left.push(`slide ${k} fully apart`);
+      for (const k of Object.keys(ERAS)) if (this.est[k] == null) left.push(`estimate the working ${k} stacks`);
       if (!this.freed) left.push('build a working 2026 stack with no piece from the lab');
-      this.progress(done, 11, `Still to do: ${left.join('; ')}.`);
+      this.progress(done, 11, `${left.join('; ')}.`);
     }
   }
 

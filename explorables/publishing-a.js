@@ -95,11 +95,13 @@ const tok = chars => Math.round(chars / 4);
 
 const GUESSES = [2, 5, 10, 50];
 
-// The learner's llms.txt line must name an event and its date.
+// The learner's llms.txt line must name an event and its date, or point an
+// agent at the events page (a link line is how llms.txt usually delegates).
 function checkEvent(line) {
-  if (/solder/i.test(line) && /\b20\b/.test(line) && /nov/i.test(line)) return null;
-  if (/gift/i.test(line) && /\b3\b/.test(line) && /dec/i.test(line)) return null;
-  return 'Name one event and its date, as the page shows them (for example the Nov 20 solder night).';
+  if (/solder/i.test(line) && (/nov\D*20\b|\b20\D*nov|11-20/i.test(line))) return null;
+  if (/gift/i.test(line) && (/dec\D*0?3\b|\b0?3\D*dec|12-03/i.test(line))) return null;
+  if (/(^|[\s(\]])(https?:\/\/makerspace\.example\.edu)?\/events\b/.test(line)) return null;
+  return 'Name one event and its date as the page shows them (for example the Nov 20 solder night), or link to the events page (/events).';
 }
 
 class PublishingA extends Explorable {
@@ -117,7 +119,7 @@ class PublishingA extends Explorable {
       { label: 'A minority: most of it is markup, scripts and styling', correct: true,
         feedback: 'Right. Even in this small, tidy sample the readable text is a minority, and real pages are often far heavier. An agent reading raw HTML pays for all of it in tokens.' },
     ],
-    after: 'Below, the same fictional site three ways. Estimate the size gap first, then pick a question and move the reading head until each version reaches the answer.',
+    after: 'Below, the same fictional site three ways. Estimate the size gap; for each question, move the reading head until all three versions reach its answer; open all three tabs; then add an events line (one event and its date, or a link to /events) to the llms.txt.',
   };
 
   static css = `
@@ -232,7 +234,7 @@ class PublishingA extends Explorable {
     };
     input.addEventListener('keydown', e => { if (e.key === 'Enter') add(); });
     this.addBox.replaceChildren(
-      h('div', {}, h('strong', {}, 'Your turn to publish: '), 'the page lists upcoming events, but this llms.txt leaves them out: a summary holds only what its author chose. Write one line an agent could use.'),
+      h('div', {}, h('strong', {}, 'Your turn to publish: '), 'the page lists upcoming events, but this llms.txt leaves them out: a summary holds only what its author chose. Write one line an agent could use: an event and its date (see "Upcoming events" near the end of the index.html or tags stripped tab), or a link to the events page, /events.'),
       input, h('div', { class: 'row', style: { marginTop: '0.4rem' } }, h('button', { type: 'button', class: 'primary', onclick: add }, 'Add to llms.txt')), msg);
   }
 
@@ -243,7 +245,7 @@ class PublishingA extends Explorable {
     if (chars >= ends[0].end && !this.found.has(this.qi)) { this.found.add(this.qi); }
 
     this.qBox.replaceChildren(...QUESTIONS.map((q, i) => h('button', { type: 'button', 'aria-pressed': String(i === this.qi),
-      onclick: () => { this.qi = i; this.read = 0; this.slider.value = 0; this.update(); } },
+      onclick: () => { if (i !== this.qi) this.restarted = true; this.qi = i; this.read = 0; this.slider.value = 0; this.update(); } },
       q.q, this.found.has(i) ? h('span', { class: 'mark' }, 'found everywhere') : null)));
 
     const pct = x => `${Math.min(100, 100 * x / this.max)}%`;
@@ -259,7 +261,9 @@ class PublishingA extends Explorable {
 
     const q = QUESTIONS[this.qi];
     const reached = this.docs.map((d, i) => chars >= ends[i].end);
+    if (read > 0) this.restarted = false;
     this.readout.replaceChildren(...(this.guess == null ? [] : [
+      this.restarted ? h('div', { class: 'muted' }, 'New question: the reading head starts over at 0, so each count is measured from the top of the page.') : null,
       h('div', {}, 'Tokens to reach the answer: ',
         ...this.docs.map((d, i) => h('span', {}, i ? ', ' : '', `${d.name} `, h('strong', { class: 'num' }, `~${tok(ends[i].end).toLocaleString()}`), reached[i] ? ' (reached)' : ''))),
       reached[0] && q.note ? h('div', { class: 'muted' }, q.note) : null,
@@ -295,7 +299,16 @@ class PublishingA extends Explorable {
     const done = this.found.size + this.viewed.size + (this.guess == null ? 0 : 1) + (this.added ? 1 : 0);
     const total = QUESTIONS.length + this.docs.length + 2;
     if (done >= total) this.complete('In this toy measure, raw HTML makes a reader pass menus, banners and scripts before the answer. An llms.txt is far smaller, but it is an authored summary that holds only what someone chose to include; adding to it costs a line, not a page.');
-    else this.progress(done, total, `${this.found.size} of ${QUESTIONS.length} answers found, ${this.viewed.size} of ${this.docs.length} versions viewed${this.guess == null ? ', estimate not made' : ''}${this.added ? '' : ', events line not yet written'}`);
+    else {
+      const left = [];
+      if (this.guess == null) left.push('estimate the size gap');
+      const qs = QUESTIONS.filter((q, i) => !this.found.has(i)).map(q => `"${q.q}"`);
+      if (qs.length) left.push(`reach the answer in all three versions for ${qs.join(', ')}`);
+      const tabs = this.docs.filter((d, i) => !this.viewed.has(i)).map(d => d.file);
+      if (tabs.length) left.push(`open the ${tabs.join(' and ')} tab${tabs.length > 1 ? 's' : ''}`);
+      if (!this.added) left.push('add the events line to llms.txt');
+      this.progress(done, total, left.join('; '));
+    }
   }
 }
 

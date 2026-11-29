@@ -6,6 +6,8 @@ import { Explorable, h, fmt } from '../js/kit.js';
 // Illustrative prices in dollars per million tokens. Cached input at about 10%
 // of fresh input and output at several times input is a common shape.
 const PRICE = { cached: 0.30, fresh: 3.00, out: 15.00 };
+// Token counts with thousands separators: 1500 -> "1,500".
+const num = x => Math.round(x).toLocaleString('en-US');
 
 // Every turn (one model call) reads the whole context so far. With caching, the
 // prefix seen on the previous turn (including its output) is a cache hit; only
@@ -49,26 +51,28 @@ function closeness(guess, actual) {
 
 const SLIDERS = [
   ['turns', 'Turns in the session (each is one model call)', 1, 60, 1, v => String(v)],
-  ['start', 'Starting context: instructions, tool descriptions, files', 2000, 40000, 1000, v => `${fmt.n(v)} tokens`],
-  ['perTurn', 'New input per turn: your message or a tool result', 200, 6000, 100, v => `${fmt.n(v)} tokens`],
-  ['out', 'Output per turn: reasoning, tool calls, replies', 100, 2000, 50, v => `${fmt.n(v)} tokens`],
+  ['start', 'Starting context: instructions, tool descriptions, files', 2000, 40000, 1000, v => `${num(v)} tokens`],
+  ['perTurn', 'New input per turn: your message or a tool result', 200, 6000, 100, v => `${num(v)} tokens`],
+  ['out', 'Output per turn: reasoning, tool calls, replies', 100, 2000, 50, v => `${num(v)} tokens`],
 ];
 
 class CachingA extends Explorable {
   static prediction = {
-    question: `In the story's 40-turn session, over 90% of the agent's tokens were cached re-reads. With caching on, are they also over 90% of that session's bill?`,
+    question: `In the 40-turn session you just ran, cached re-reads were most of the tokens. Here cached input costs a tenth of fresh input, and output costs five times fresh input. With caching on, roughly what share of that session's bill are the re-reads?`,
     options: [
-      { label: 'Yes: the bill follows the tokens', correct: false,
+      { label: 'About the same share as of the tokens', correct: false,
         feedback: `Not even without caching: output is priced at five times fresh input here, so re-reads would be about ${STORY.off}% of the bill against ${STORY.tokens}% of the tokens. With caching, cached tokens cost a tenth of fresh input and a fiftieth of output, so in that session they drop to about ${STORY.on}% of the bill. ${CONDITIONS}` },
-      { label: 'No: priced at a tenth, they drop to around half', correct: true,
+      { label: 'Around half', correct: true,
         feedback: `Right. Cached tokens cost a tenth of fresh input and a fiftieth of output here, so the small fresh and output lines carry much more weight per token: in that session re-reads are about ${STORY.on}% of the bill. ${CONDITIONS}` },
+      { label: 'Under a tenth', correct: false,
+        feedback: `They are cheap per token but there are a lot of them: in that session re-reads are about ${STORY.on}% of the bill with caching on (and ${STORY.off}% with it off). ${CONDITIONS}` },
     ],
-    after: 'Estimate one bill first, then rewrite the starting context, switch caching off and on, and look at the bill as well as the tokens.',
+    after: `Estimate a ${EST_TO}-turn session's bill first; then halve or double the starting context size, switch caching off, and show bar height as cost.`,
   };
 
   static literacies = {
     read: 'You read stacked bars, a token meter and an itemized bill for the same session.',
-    write: 'You rewrite the starting context the agent re-reads every turn, smaller or larger, and see what each 1,000 tokens of it costs.',
+    write: 'You change the size of the starting context the agent re-reads every turn, smaller or larger, and see what each 1,000 tokens of it costs.',
     count: 'You estimate what doubling a session\'s length does to its bill before the sliders unlock, then see how close you were.',
   };
 
@@ -141,7 +145,7 @@ class CachingA extends Explorable {
     } }, 'Lock in my estimate');
     const estCard = h('div', { class: 'card est', style: { marginBottom: '0.75rem' } },
       h('strong', {}, 'Estimate first: '),
-      `at the starting sizes below, a ${EST_FROM}-turn session costs ${fmt.usd(from)} with caching on. What does a ${EST_TO}-turn session cost?`,
+      `at the context sizes below, a ${EST_FROM}-turn session costs ${fmt.usd(from)} with caching on. What does a ${EST_TO}-turn session cost?`,
       h('div', { class: 'row', style: { marginTop: '0.4rem' } }, h('span', {}, '$'), est, lock), estNote);
 
     root.append(
@@ -173,9 +177,12 @@ class CachingA extends Explorable {
       h('span', { class: 's-out', style: { height: `${v.out / max * 100}%` } }),
       h('span', { class: 's-fresh', style: { height: `${v.fresh / max * 100}%` } }),
       h('span', { class: `s-reread${cache ? '' : ' full'}`, style: { height: `${v.reread / max * 100}%` } }))));
-    const peak = view === 'cost' ? fmt.usd(max) : `${fmt.n(max)} tokens`;
-    this.chart.setAttribute('aria-label', `Per-turn ${view} for ${s.turns} turns, tallest bar ${peak}`);
-    this.axis.replaceChildren(h('span', {}, 'turn 1'), h('span', {}, `tallest bar: ${peak}`), h('span', {}, `turn ${s.turns}`));
+    // The tallest bar actually drawn; with caching on in cost view it sits below the scale's top.
+    const tallest = Math.max(...values.map(v => v.reread + v.fresh + v.out));
+    const show = x => view === 'cost' ? fmt.usd(x) : `${num(x)} tokens`;
+    const scaled = view === 'cost' && cache ? ` (scale top: ${show(max)}, the same turn without caching)` : '';
+    this.chart.setAttribute('aria-label', `Per-turn ${view} for ${s.turns} turns, tallest bar ${show(tallest)}${scaled}`);
+    this.axis.replaceChildren(h('span', {}, 'turn 1'), h('span', {}, `tallest bar: ${show(tallest)}${scaled}`), h('span', {}, `turn ${s.turns}`));
     const rereadName = cache ? 'Re-read, from cache' : 'Re-read, reprocessed at full price';
     this.legend.replaceChildren(
       h('span', {}, h('i', { class: `s-reread${cache ? '' : ' full'}` }), rereadName),
@@ -191,7 +198,7 @@ class CachingA extends Explorable {
         h('span', {}, 'Re-reads\' share of the bill'), h('strong', { class: 'num' }, `${Math.round(run.cost({ ...run.tot, fresh: 0, out: 0 }, cache) / run.cost(run.tot, cache) * 100)}%`)),
       h('div', { class: 'muted', style: { fontSize: '0.8rem' } }, 'The model reads the same tokens either way; caching means the repeated prefix is not reprocessed and is billed at the cached price.'));
 
-    const line = (name, tokens, price, cost) => h('tr', {}, h('td', {}, name), h('td', {}, fmt.n(tokens)), h('td', {}, `$${price.toFixed(2)}`), h('td', {}, fmt.usd(cost)));
+    const line = (name, tokens, price, cost) => h('tr', {}, h('td', {}, name), h('td', {}, num(tokens)), h('td', {}, `$${price.toFixed(2)}`), h('td', {}, fmt.usd(cost)));
     const total = run.cost(run.tot, cache), other = run.cost(run.tot, !cache);
     const rp = cache ? PRICE.cached : PRICE.fresh;
     // What one more 1,000 tokens of starting context adds to this session's bill.
@@ -204,7 +211,7 @@ class CachingA extends Explorable {
           line(cache ? 'Re-read (cached)' : 'Re-read (no cache)', run.tot.reread, rp, run.tot.reread * rp / 1e6),
           line('Fresh input', run.tot.fresh, PRICE.fresh, run.tot.fresh * PRICE.fresh / 1e6),
           line('Output', run.tot.out, PRICE.out, run.tot.out * PRICE.out / 1e6)),
-        h('tfoot', {}, h('tr', {}, h('td', {}, 'Total'), h('td', {}, fmt.n(run.tot.all)), h('td', {}), h('td', {}, fmt.usd(total))))),
+        h('tfoot', {}, h('tr', {}, h('td', {}, 'Total'), h('td', {}, num(run.tot.all)), h('td', {}), h('td', {}, fmt.usd(total))))),
       h('p', { class: 'muted', style: { fontSize: '0.8rem', margin: '0.4rem 0 0' } },
         `With caching ${cache ? 'off' : 'on'}, the same session would cost ${fmt.usd(other)}. Prices are illustrative, per million tokens.`),
       h('p', { style: { fontSize: '0.9rem', margin: '0.4rem 0 0' } },
@@ -215,14 +222,18 @@ class CachingA extends Explorable {
     if (this.goals.estimate && (s.start <= BASE.start / 2 || s.start >= BASE.start * 2)) this.goals.author = true;
     const items = [
       ['estimate', `Estimate a ${EST_TO}-turn session's bill`],
-      ['author', `Rewrite the starting context: halve it (${fmt.n(BASE.start / 2)} tokens or fewer) or double it (${fmt.n(BASE.start * 2)} or more), and read what each 1,000 tokens costs`],
+      ['author', `Change the starting context size: halve it (${num(BASE.start / 2)} tokens or fewer) or double it (${num(BASE.start * 2)} or more), and read what each 1,000 tokens costs`],
       ['off', 'Switch caching off and compare the bill'],
       ['cost', 'Show bar height as cost instead of tokens'],
     ];
     this.goalList.replaceChildren(...items.map(([k, label]) => h('li', { 'data-done': this.goals[k] }, label)));
     const done = items.filter(([k]) => this.goals[k]).length;
     if (done === items.length) this.complete('In these simulated sessions, the context you write at the start is re-read on every turn. An ideal cache makes those re-reads the cheapest tokens, so in a long session they are most of the tokens but a smaller share of the bill, and the bill still grows faster than the session. How much context you write, and keep stable, is a cost every turn pays.');
-    else this.progress(done, items.length, `${done} of ${items.length} goals reached.`);
+    else {
+      const short = { estimate: `estimate the ${EST_TO}-turn bill`, author: 'halve or double the starting context', off: 'switch caching off', cost: 'show bar height as cost' };
+      const left = items.filter(([k]) => !this.goals[k]).map(([k]) => short[k]);
+      this.progress(done, items.length, left.join('; ') + '.');
+    }
   }
 }
 

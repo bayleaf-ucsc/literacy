@@ -101,7 +101,7 @@ class PublishingB extends Explorable {
   static literacies = {
     read: 'Read each visitor\'s request and peek inside the four files to decide which one answers it.',
     write: 'Write a robots.txt rule that keeps a new archive crawler out of the members area only.',
-    count: 'Read the six visitor briefs, estimate how many have a language model inside before the desk opens, then check.',
+    count: 'Read the six visitor briefs, estimate how many will read the site through a language model before the desk opens, then check.',
   };
 
   static prediction = {
@@ -112,7 +112,7 @@ class PublishingB extends Explorable {
       { label: 'openapi.json, the formal description of the site\'s API', correct: true,
         feedback: 'Right. openapi.json is precise enough that ordinary code can use it directly, no model required. llms.txt is a proposed convention for briefing language models, and it can link to openapi.json.' },
     ],
-    after: 'Below, you work the front desk. Send each visitor to the door built for them. Peek inside any door first.',
+    after: 'Below, you work the front desk: estimate how many visitors read through a language model, send each of the six to the door built for them (peek inside any door first), then answer a letter that arrives after closing by writing a robots.txt rule.',
   };
 
   static css = `
@@ -174,19 +174,20 @@ class PublishingB extends Explorable {
   }
 
   renderGuess() {
+    const list = h('ol', { style: { margin: '0.3rem 0 0', paddingLeft: '1.4rem', fontSize: '0.88rem' } }, VISITORS.map(v => h('li', {}, `${v.who} (${v.kind})`)));
     if (this.guess == null) {
       this.guessBox.replaceChildren(
         h('div', {}, h('strong', {}, 'Before the desk opens: '), 'today\'s six visitors sent ahead who they are.'),
-        h('ol', { style: { margin: '0.3rem 0 0', paddingLeft: '1.4rem', fontSize: '0.88rem' } }, VISITORS.map(v => h('li', {}, `${v.who} (${v.kind})`))),
-        h('div', { style: { marginTop: '0.3rem' } }, 'How many of them have a language model inside?'),
+        list,
+        h('div', { style: { marginTop: '0.3rem' } }, 'How many of them will read your site through a language model?'),
         h('div', { class: 'row', role: 'group', 'aria-label': 'Your guess', style: { marginTop: '0.4rem' } },
           [0, 1, 2, 3, 4, 5, 6].map(n => h('button', { type: 'button', onclick: () => { this.guess = n; this.renderGuess(); this.render(); } }, String(n)))));
       return;
     }
     const done = this.i >= VISITORS.length, off = Math.abs(this.guess - MODEL_VISITORS);
-    this.guessBox.replaceChildren(h('div', {}, `Your guess: ${this.guess} of 6. `,
+    this.guessBox.replaceChildren(list, h('div', { style: { marginTop: '0.3rem' } }, `Your guess: ${this.guess} of 6 read through a language model. `,
       done ? h('span', {}, h('strong', {}, `Actual: ${MODEL_VISITORS}, the two agents. ${off ? `Off by ${off}.` : 'Spot on.'} `),
-        'The crawlers, the bot and the person read no prose through a model, so llms.txt is one door among four.')
+        'The crawlers, the bot and the person read no prose through a model (a training crawler only collects text for a model built later), so llms.txt is one door among four.')
         : h('span', { class: 'muted' }, 'Checked when the desk closes.')));
   }
 
@@ -204,6 +205,8 @@ class PublishingB extends Explorable {
     } }, 'Add to robots.txt');
     this.writeBox.replaceChildren(h('div', { class: 'card fb' },
       h('div', {}, h('strong', {}, 'A letter arrives after closing. '), `${ARCHIVE_BOT}, a library's web archive, asks to save your public pages. Members were never asked about archiving their profile pages, so you agree to the public pages only, not /members/. Write its robots.txt lines.`),
+      h('div', { class: 'muted', style: { fontSize: '0.85rem', marginTop: '0.3rem' } }, 'A group is two lines, as in the robots.txt sample above: a User-agent line naming the bot, then a Disallow line under it with the path to keep out. For example:'),
+      h('pre', { class: 'mono', style: { margin: '0.3rem 0 0', fontSize: '0.8rem' } }, 'User-agent: ExampleTrainingBot\nDisallow: /'),
       ta, h('div', { class: 'row', style: { marginTop: '0.4rem' } }, btn), msg));
     // "Desk closed" reads like an ending; this last step is not optional.
     ta.focus();
@@ -229,7 +232,6 @@ class PublishingB extends Explorable {
           h('button', { type: 'button', class: 'primary', onclick: () => this.next() },
             this.i === VISITORS.length - 1 ? 'Close the desk' : 'Next visitor'))));
       this.fb.querySelector('button.primary').focus();
-      this.progress(this.i + 1, VISITORS.length + 1, `${this.i + 1} of ${VISITORS.length} visitors served`);
     } else {
       this.fb.replaceChildren(h('div', { class: 'card' }, h('span', { class: 'wrong' }, `Not ${door.file}. `), v.wrong[id], ' Try another door.'));
     }
@@ -241,7 +243,6 @@ class PublishingB extends Explorable {
     this.tried = new Set();
     this.solved = false;
     this.fb.replaceChildren();
-    if (this.i >= VISITORS.length) this.progress(VISITORS.length, VISITORS.length + 1, 'Desk closed: one robots.txt rule left to write.');
     this.renderGuess();
     this.render();
     this.renderWrite();
@@ -266,6 +267,20 @@ class PublishingB extends Explorable {
     }
     this.logBox.replaceChildren(...this.log.map(([lv, file, first]) =>
       h('li', {}, h('span', { class: 'mono' }, file), ` for ${lv.kind}`, first ? '' : h('span', { class: 'muted' }, ' (after a wrong door)'))));
+    this.status();
+  }
+
+  // Named items left; a visitor counts as served the moment the right door opens.
+  status() {
+    if (this.ruleOk && this.guess != null && this.i >= VISITORS.length) return;
+    const served = this.log.length, left = [];
+    if (this.guess == null) left.push('guess how many visitors read through a language model');
+    const rest = VISITORS.slice(served).map(v => v.kind);
+    if (rest.length) left.push(rest.length === 1 ? `send the last visitor to their door (${rest[0]})` : `send the remaining visitors to their doors (${rest.join(', ')})`);
+    else if (this.i < VISITORS.length) left.push('close the desk');
+    left.push(`write the robots.txt lines for ${ARCHIVE_BOT}, whose letter arrives after closing`);
+    const done = (this.guess == null ? 0 : 1) + served + (this.ruleOk ? 1 : 0);
+    this.progress(done, VISITORS.length + 2, left.join('; '));
   }
 }
 

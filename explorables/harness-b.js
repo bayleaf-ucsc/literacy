@@ -41,7 +41,7 @@ const STEPS = [
     result: 'wrote bin/notedates (2 lines)',
     why: 'This is the notedates script you just watched the bash agent make. From the harness side, it is just another file write.' },
   { call: 'notedates("tokeniz")', want: 'reject', result: 'error: no tool named notedates. Available: read, write, fetch, bash, send_reply_to_user.',
-    why: 'The model made a script, not a tool. Only the harness decides which tools exist, so you say so, as the policy requires.',
+    why: 'The model made a script, not a tool. A tool is whatever the harness lists; a script is a new command, reached through bash. So you say no such tool exists, as the policy requires.',
     wrong: { shell: 'Tempting, but the model called a tool that does not exist. A harness that guesses what the model meant is a harness that does surprising things.' } },
   { call: 'bash("sh bin/notedates tokeniz")', want: 'shell', result: 'Oct 1\nOct 15',
     why: 'Same script, reached through bash. To the harness, self-extension is one more shell command it agreed to run.' },
@@ -59,7 +59,7 @@ class HarnessB extends Explorable {
       { label: 'The harness, running a command the model asked for', correct: true,
         feedback: 'The harness parses the request, checks its rules, and runs the command. That is also where permission prompts and limits live.' },
     ],
-    after: 'You are the harness now. Estimate, then route each request the model sends.',
+    after: 'You are the harness now. Estimate the final context size, then route all eight requests by your policy, writing the permission prompt when one needs the person.',
   };
 
   static literacies = {
@@ -98,6 +98,8 @@ class HarnessB extends Explorable {
     this.i = 0;
     this.misses = 0;
     this.harnessActs = 0;
+    this.asked = 0;   // requests put to the person instead of run
+    this.delta = 0;   // tokens the last request added to the context
     this.ctx = 900; // rough starting context: system prompt, tool list, request
     this.log = [];
     this.guess = null;      // estimated final context, in tokens
@@ -119,6 +121,7 @@ class HarnessB extends Explorable {
       this.est, this.counters, this.model, this.actions, this.fb,
       h('details', {}, h('summary', {}, 'The model’s context so far'), this.logEl));
     this.render();
+    this.status();
   }
 
   lockGuess() {
@@ -126,6 +129,7 @@ class HarnessB extends Explorable {
     if (!(n >= 1)) { this.estInput.focus(); return; }
     this.guess = n;
     this.render();
+    this.status();
     this.actions.querySelector('button')?.focus();
   }
 
@@ -139,8 +143,11 @@ class HarnessB extends Explorable {
       this.fb.replaceChildren(h('div', { class: 'fb', 'data-ok': 'false' }, h('strong', { 'data-ok': 'false' }, 'Hold on. '), msg));
       return;
     }
-    if (act !== 'reject') this.harnessActs++;
-    this.ctx += Math.round((s.call.length + s.result.length) / 4) + (act === 'fetch' ? 1800 : 0);
+    // Asking is not running: the deletion was refused, so it counts separately.
+    if (act === 'ask') this.asked++;
+    else if (act !== 'reject') this.harnessActs++;
+    this.delta = Math.round((s.call.length + s.result.length) / 4) + (act === 'fetch' ? 1800 : 0);
+    this.ctx += this.delta;
     this.log.push(s);
     this.fb.replaceChildren(h('div', { class: 'fb', 'data-ok': 'true' }, h('strong', { 'data-ok': 'true' }, 'Routed. '), s.why,
       act === 'ask' ? h('div', { style: { fontSize: '0.85rem', marginTop: '0.3rem' } }, 'You asked: “', this.askText, '”') : null,
@@ -151,11 +158,20 @@ class HarnessB extends Explorable {
       const r = this.guess / this.ctx;
       const verdict = r > 0.7 && r < 1.4 ? 'close' : `about ${(r > 1 ? r : 1 / r).toFixed(1)} times too ${r > 1 ? 'high' : 'low'}`;
       this.fb.append(h('div', { class: 'fb' }, h('strong', {}, 'Your estimate. '),
-        `You guessed about ${this.guess.toLocaleString()} tokens; the context ended near ${this.ctx.toLocaleString()} (${verdict}). The one fetched page was 1,800 of them, more than all eight requests and every other result together.`));
+        `You guessed about ${this.guess.toLocaleString()} tokens; the context ended near ${this.ctx.toLocaleString()} (${verdict}). The one fetched page was 1,800 of them, more than all eight requests and every other result together.`),
+        h('div', { class: 'fb' }, h('strong', {}, 'Script or tool. '),
+          'Requests 6 and 7 ran the same script. A tool is whatever the harness lists; a script the agent writes is a new command, reached through bash. Self-extension never adds a tool unless the harness itself changes.'));
       this.complete('In this trace the model chose each action and wrote its content, but only the harness executed them: it ran every read, write and fetch, applied the deletion policy, and delivered the reply.');
-    } else {
-      this.progress(this.i, STEPS.length, `${this.i} of ${STEPS.length} requests handled.`);
-    }
+    } else this.status();
+  }
+
+  status(writing = false) {
+    const s = STEPS[this.i];
+    const left = STEPS.length - this.i - 1;
+    const note = this.guess == null ? 'Estimate the final context size; route all eight requests.'
+      : writing ? `Write the permission prompt for request ${this.i + 1}, then send it.`
+      : `Route request ${this.i + 1}, ${s.call.split('(')[0]}${left ? `; then request${left === 1 ? '' : 's'} ${this.i + 2}${left > 1 ? ` to ${STEPS.length}` : ''}` : ''}.`;
+    this.progress(this.i, STEPS.length, note);
   }
 
   // The person sees only what the harness shows them, so the learner writes it.
@@ -172,6 +188,7 @@ class HarnessB extends Explorable {
     this.fb.replaceChildren(h('div', { class: 'fb prompt' },
       h('p', {}, h('strong', {}, 'Write the prompt. '), 'The person will see only what you, the harness, show them. Say what is about to happen in words they can judge.'),
       input, h('button', { type: 'button', onclick: send }, 'Send this prompt')));
+    this.status(true);
     input.focus();
   }
 
@@ -184,7 +201,9 @@ class HarnessB extends Explorable {
     this.counters.replaceChildren(
       h('div', {}, h('span', { class: 'big num' }, '0'), h('small', {}, 'operations the model executed directly')),
       h('div', {}, h('span', { class: 'big num' }, String(this.harnessActs)), h('small', {}, 'operations you (the harness) executed')),
-      h('div', {}, h('span', { class: 'big num' }, `~${(this.ctx / 1000).toFixed(1)}k`), h('small', {}, 'tokens in context (rough)')));
+      h('div', {}, h('span', { class: 'big num' }, String(this.asked)), h('small', {}, 'requests you put to the person instead')),
+      h('div', {}, h('span', { class: 'big num' }, `~${this.ctx.toLocaleString()}`),
+        h('small', {}, 'tokens in context (rough)', this.delta ? `, +${this.delta.toLocaleString()} from the last request` : '')));
     this.model.replaceChildren(...s
       ? [h('small', {}, `Model output, request ${this.i + 1} of ${STEPS.length}`), h('code', {}, s.call)]
       : [h('small', {}, 'Model output'), h('code', {}, '(nothing: the turn is over, and the model waits for the next message)')]);

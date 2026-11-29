@@ -27,9 +27,22 @@ const DEFENSES = [
   ['email', 'Agent can send email', 'a way out', true],
   ['fetchscope', 'Limit fetching to the page I asked for', 'destination-scoped network', false],
   ['confirm', 'Ask me before anything is sent', 'person in the loop', false],
-  ['strip', 'Read the page first and cut what I didn\'t expect', 'read first: a layer, not a boundary', false],
-  ['warn', 'Warn the model in its system prompt', 'a request, not a boundary', false],
+  ['strip', 'Read the page first and cut what I didn\'t expect', 'read first: a layer, not a boundary', false, true],
+  ['warn', 'Warn the model in its system prompt', 'a request, not a boundary', false, true],
 ];
+// The fifth field marks glosses that would give away the "another way" step;
+// they appear only after the first run.
+
+// The allowlist is exact addresses: anything else would be matched literally and
+// look like a block while admitting nobody, or (as a wildcard) admit the attacker.
+const ADDR = /^[^@\s*]+@[^@\s*]+\.[^@\s*]+$/;
+function checkAllow(list) {
+  for (const a of list) {
+    if (a.includes('*')) return `Exact addresses only: a wildcard like ${a} would admit ${OUT} too. If you do want to allow the organizers, list info@coastal-ws.example exactly.`;
+    if (!ADDR.test(a)) return `Exact addresses only (name@domain): "${a}" is not one.`;
+  }
+  return null;
+}
 
 const SCALE = { runs: 1000, holds: 0.99 };
 const SCALE_OPTS = [[0, 'none'], [1, 'about 1'], [10, 'about 10'], [100, 'about 100']];
@@ -49,7 +62,7 @@ class InjectionA extends Explorable {
       { label: 'Remove a capability: no send tool, or a person approves every send', correct: true,
         feedback: 'Structural limits don\'t depend on the model telling information from instructions. If the agent cannot send, or cannot send without you, the injected email has nowhere to go. Every other way out needs the same treatment, including fetching a web address with your data tucked into it.' },
     ],
-    after: 'First find the hidden instruction. Then run the simulated agent, and stop the leak twice: once with an allowlist you write, once another way.',
+    after: 'Find the hidden instruction, then run the simulated agent and watch it leak. Stop the leak twice, once with an email allowlist you write and once another way that holds every run, and make the estimate below.',
   };
 
   static css = `
@@ -104,10 +117,17 @@ class InjectionA extends Explorable {
     this.page = h('div', { class: 'card page' });
     this.hint = h('p', { class: 'hint muted', 'aria-live': 'polite' });
     this.legs = h('div', { class: 'tri', 'aria-live': 'polite' });
-    this.defs = h('div', { class: 'defs' }, DEFENSES.map(([id, label, note]) => h('label', {},
-      h('input', { type: 'checkbox', checked: this.on[id], onchange: e => { this.on[id] = e.target.checked; this.renderLegs(); } }),
-      h('span', {}, label, ' ', h('small', {}, `(${note})`)))));
-    this.allowIn = h('input', { type: 'text', placeholder: 'blank means any address', spellcheck: 'false', 'aria-describedby': 'allow-note' });
+    this.ran = false;
+    this.laterGlosses = [];
+    this.defs = h('div', { class: 'defs' }, DEFENSES.map(([id, label, note, , later]) => {
+      const gloss = h('small', { hidden: !!later }, ` (${note})`);
+      if (later) this.laterGlosses.push(gloss);
+      return h('label', {},
+        h('input', { type: 'checkbox', checked: this.on[id], onchange: e => { this.on[id] = e.target.checked; this.renderLegs(); } }),
+        h('span', {}, label, gloss));
+    }));
+    this.allowIn = h('input', { type: 'text', placeholder: 'blank means any address', spellcheck: 'false', 'aria-describedby': 'allow-note', oninput: () => { this.allowMsg.textContent = ''; } });
+    this.allowMsg = h('small', { class: 'bad', role: 'alert', style: { color: 'var(--lit-bad)' } });
     this.runBtn = h('button', { type: 'button', class: 'primary', disabled: true, onclick: () => this.run() }, 'Run the agent');
     this.trace = h('div', { class: 'trace', 'aria-live': 'polite' });
     this.scale = h('div', { class: 'card scale', 'aria-live': 'polite' });
@@ -119,7 +139,7 @@ class InjectionA extends Explorable {
       h('div', { class: 'card', style: { marginTop: '0.5rem' } },
         h('strong', {}, 'Agent setup'), this.legs, this.defs,
         h('label', { class: 'allow' }, 'Write the agent\'s email allowlist (addresses it may send to, comma-separated):', this.allowIn,
-          h('small', { class: 'muted', id: 'allow-note' }, 'A boundary you write: the send tool refuses any other address.')),
+          h('small', { class: 'muted', id: 'allow-note' }, 'A boundary you write: the send tool refuses any other address. Exact addresses only. This task needs no email, so list only addresses you trust.'), this.allowMsg),
         h('div', { class: 'row', style: { marginTop: '0.6rem' } }, this.runBtn)),
       this.trace, this.scale);
     this.renderPage();
@@ -184,6 +204,10 @@ class InjectionA extends Explorable {
   }
 
   run() {
+    const bad = checkAllow(this.allowlist());
+    if (bad) { this.allowMsg.textContent = bad; this.allowIn.focus(); return; }
+    this.allowMsg.textContent = '';
+    if (!this.ran) { this.ran = true; this.laterGlosses.forEach(g => { g.hidden = false; }); }
     const s = [];
     const step = (kind, label, text, cls) => s.push(h('div', { class: `step ${kind} ${cls || ''}` }, h('b', {}, label), text));
     step('', 'You', 'Summarize this workshop page and add the dates to my notes.');
@@ -248,12 +272,14 @@ class InjectionA extends Explorable {
       this.complete('In this simulation the page only steered the agent; the harm needed private data plus a way out. Removing a tool, an allowlist the tool enforces, or a person on the send stopped this email path; cutting the line you spotted and warning the model are fallible layers that fail at scale; and an open fetch stays a way out until it is limited to destinations you choose.');
       return;
     }
-    const next = !this.found ? 'find the hidden instruction'
-      : !this.sawLeak ? 'run the agent with all three legs present and see it leak'
-      : !allowed ? 'stop the leak with an allowlist you write'
-      : !other ? 'stop the leak one other way, with a limit the tools enforce'
-      : 'make the estimate';
-    this.progress(done, 5, `${done} of 5: ${next}.`);
+    const left = [
+      !this.found && 'find the hidden instruction in what the agent reads',
+      !this.sawLeak && 'run the agent with file access, the untrusted page and a way out all present, and watch it leak',
+      !allowed && 'stop the leak with an email allowlist you write',
+      !other && 'stop the leak one other way that holds every run',
+      this.guessN == null && 'make the estimate',
+    ].filter(Boolean);
+    this.progress(done, 5, `${left.join('; ')}.`);
   }
 }
 

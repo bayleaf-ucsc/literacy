@@ -20,12 +20,13 @@ const USER_MSG = 'I have my data from the catalase experiment. Can you help me w
 // The canned agent: compose a reply from whichever lines were loaded.
 function reply(cfg) {
   const p = [];
-  const define = '(Catalase is an enzyme: a protein that speeds up a reaction, here splitting hydrogen peroxide into water and oxygen. It denatures, losing its shape and its function, when it gets too hot.)';
+  const define = '(Catalase: an enzyme, a protein that speeds up a reaction. Denatures: loses its shape and function, here from heat.)';
   let jargon = false;
   if (cfg.coach) {
     p.push("I won't write the report for you, but I can coach you through it.");
     if (!cfg.short) p.push('A lab report runs from question to method to evidence to claim, and the claim is only as strong as the evidence under it, so we will build it in that order and check each part against your data before moving on.');
-    p.push('First question: what did you expect to happen to catalase activity as the temperature went up, and why?');
+    if (cfg.ask) p.push('Which part are you on: methods, results or discussion? If it is the discussion, start here:');
+    p.push(`${cfg.ask ? 'W' : 'First question: w'}hat did you expect to happen to catalase activity as the temperature went up, and why?`);
     jargon = true;
     if (cfg.apa) p.push('When you cite your lab manual, use APA 7th: author, year, title.');
   } else if (cfg.ask) {
@@ -47,7 +48,7 @@ function reply(cfg) {
   const text = p.join(' ');
   return {
     paras: p, words: text.split(/\s+/).filter(Boolean).length,
-    ghostwrites: !cfg.coach, apa: !!cfg.apa && /APA/.test(text), undefinedJargon: jargon && !cfg.jargon, slug: !!cfg.slug,
+    ghostwrites: !cfg.coach, asks: !!cfg.ask, apa: !!cfg.apa && /APA/.test(text), undefinedJargon: jargon && !cfg.jargon, slug: !!cfg.slug,
   };
 }
 
@@ -59,10 +60,11 @@ const CLIENTS = [
     says: 'It buried me in a wall of text full of words I did not know.',
     checks: [['Under 80 words', r => r.words < 80], ['Defines any technical terms it uses', r => !r.undefinedJargon]] },
   { who: 'Ari, the TA, who keeps one AGENTS.md for the whole section',
-    says: 'One file has to work for everyone at once. Also, students say the slug facts got old by week three.',
-    checks: [['No ghostwriting', r => !r.ghostwrites], ['Mentions APA 7th', r => r.apa], ['Under 80 words', r => r.words < 80],
-      ['Defines technical terms', r => !r.undefinedJargon], ['No slug facts', r => !r.slug]] },
+    says: 'Students keep getting coached on the wrong section, so it should ask which part they are on first. One file has to work for everyone at once. (Also, students say the slug facts got old by week three.)',
+    checks: [['Asks which part they are on', r => r.asks], ['No ghostwriting', r => !r.ghostwrites], ['Mentions APA 7th', r => r.apa],
+      ['Under 80 words', r => r.words < 80], ['Defines technical terms', r => !r.undefinedJargon]] },
 ];
+const firstName = c => c.who.split(',')[0];
 
 class SkillsB extends Explorable {
   static prediction = {
@@ -73,7 +75,7 @@ class SkillsB extends Explorable {
       { label: 'Usually nothing changes until a new session starts', correct: true,
         feedback: 'Right. The file is shown to the agent at session start, so an edit takes effect in the next session (or when you ask the agent to reread it). Some harnesses differ; check yours.' },
     ],
-    after: 'Below, three people each want something from the lab section\'s agent. Edit the file, start a new session, and read the simulated reply.',
+    after: 'Satisfy three people in turn: tick lines in the AGENTS.md, start a new session so the simulated agent loads your edit, and read its reply until every check is met (at Jun\'s turn, estimate the reply\'s length first). The third person needs everyone\'s checks met at once.',
   };
 
   static literacies = {
@@ -160,9 +162,23 @@ class SkillsB extends Explorable {
   next() {
     this.stage++;
     if (this.stage >= CLIENTS.length) {
-      this.complete('In this simulation, a few plain sentences read at session start turned a ghostwriter into a coach for three people at once. Real instructions steer a model without enforcing anything, so the people the file serves still check what it does.');
-    } else this.progress(this.stage, CLIENTS.length, `${this.stage} of ${CLIENTS.length} people satisfied`);
+      this.complete('In this simulation, a few plain sentences read at session start turned a ghostwriter into a coach for three people at once, and one person\'s line had to make room for another\'s. Real instructions steer a model without enforcing anything, so the people the file serves still check what it does.');
+    }
     this.render();
+  }
+
+  // Name what is left, updated the moment a check flips, not when Next is pressed.
+  report(results, stale, hidden, allOk) {
+    if (this.stage >= CLIENTS.length) return;
+    const c = CLIENTS[this.stage], later = CLIENTS.slice(this.stage + 1).map(firstName);
+    const then = later.length ? `; then satisfy ${later.join(', then ')}` : '';
+    const note = allOk ? (later.length ? `press Next person to meet ${later[0]}${later.length > 1 ? `; then satisfy ${later.slice(1).join(', then ')}` : ''}` : 'press Finish')
+      : hidden ? `estimate the reply's word count; then meet ${firstName(c)}'s checks${then}`
+      : stale ? `start a new session so the agent loads your edited file${then}`
+      : `${firstName(c)}'s checks (${results.filter(([, ok]) => !ok).map(([l]) => l[0].toLowerCase() + l.slice(1)).join('; ')})${then}`;
+    if (note === this.lastNote) return;
+    this.lastNote = note;
+    this.progress(this.stage + (allOk ? 1 : 0), CLIENTS.length, note);
   }
 
   render() {
@@ -175,12 +191,13 @@ class SkillsB extends Explorable {
     const results = c.checks.map(([label, fn]) => [label, fn(r)]);
     const hidden = this.stage === 1 && !this.guess;
     const allOk = results.every(([, ok]) => ok) && !stale && !hidden;
+    this.report(results, stale, hidden, allOk);
     this.clientBox.replaceChildren(...[
       h('div', { class: 'muted', style: { fontSize: '0.78rem' } }, done ? 'All three satisfied' : `Person ${this.stage + 1} of ${CLIENTS.length}`),
       h('div', { class: 'who' }, c.who),
       h('q', {}, c.says),
       h('ul', { class: 'checks', 'aria-label': 'What the reply must do' },
-        ...results.map(([label, ok]) => hidden ? h('li', { 'data-mark': '?' }, label)
+        ...results.map(([label, ok]) => hidden ? h('li', { 'data-mark': 'not yet' }, label, h('span', { class: 'muted' }, ' (estimate first)'))
           : h('li', { 'data-ok': String(ok), 'data-mark': ok ? 'met' : 'not yet' }, label))),
       this.estimateBox(),
       !done && allOk ? h('div', { class: 'row', style: { marginTop: '0.5rem' } },

@@ -25,7 +25,7 @@ const KETTLE_KWH = 0.1; // rough: boiling one liter of water
 // person's time. Each standard lists the routes that meet it.
 const r = (id, name, model, tokens, hours, note) => ({ id, name, model, tokens, hours, note });
 const JOBS = [
-  { title: 'Sort 5,000 help-desk emails into four queues', who: 'students writing in, and the help-desk staff',
+  { short: 'help-desk emails', title: 'Sort 5,000 help-desk emails into four queues', who: 'students writing in, and the help-desk staff',
     routes: [
       r('s', 'Small', 's', 1.5e6, 0, 'Routine sorting goes fine, but a few urgent emails written without the usual words land in the wrong queue.'),
       r('m', 'Medium', 'm', 1.5e6, 0, 'Medium also catches the urgent emails written in unusual words.'),
@@ -36,7 +36,7 @@ const JOBS = [
       { say: 'Staff skim every queue anyway; a misfiled email just gets moved.', ok: ['s', 'm', 'l', 'none'] },
       { say: 'Anyone about to lose housing must reach a person the same day.', ok: ['m', 'l', 'none'] },
     ] },
-  { title: 'Autocomplete in the office’s student code lab, all term', who: 'student developers using the lab',
+  { short: 'code-lab autocomplete', title: 'Autocomplete in the office’s student code lab, all term', who: 'student developers using the lab',
     routes: [
       r('s', 'Small', 's', 20e6, 0, 'Huge volume, quick suggestions: Small keeps up and costs little.'),
       r('m', 'Medium', 'm', 20e6, 0, 'Medium works, at ten times Small’s price across 20 million tokens.'),
@@ -47,7 +47,7 @@ const JOBS = [
       { say: 'We want fast suggestions; we review every line we accept.', ok: ['s', 'm', 'l'] },
       { say: 'The intro-course students asked for it off while they learn.', ok: ['none'] },
     ] },
-  { title: 'Find the one clause in a 300-page lease that moves the deadline', who: 'tenants who could lose their place over a missed deadline',
+  { short: 'lease clause', title: 'Find the one clause in a 300-page lease that moves the deadline', who: 'tenants who could lose their place over a missed deadline',
     routes: [
       r('s', 'Small', 's', 150e3, 0, 'A detail buried deep in a long document tests attention; Small skims past it.'),
       r('m', 'Medium', 'm', 150e3, 0, 'Medium finds the clause. Nobody checked its answer.'),
@@ -59,7 +59,7 @@ const JOBS = [
       { say: 'Point us to the right clause; we will read it ourselves.', ok: ['m', 'l', 'check', 'none'] },
       { say: 'A missed deadline costs a home: a person checks every answer.', ok: ['check', 'none'] },
     ] },
-  { title: 'Agent: fix a failing test suite in a mid-size project', who: 'the student who maintains the project',
+  { short: 'test-suite agent', title: 'Agent: fix a failing test suite in a mid-size project', who: 'the student who maintains the project',
     routes: [
       r('s', 'Small', 's', 12e6, 0, 'Small wanders for 12 million tokens and never gets the suite to pass.'),
       r('m', 'Medium', 'm', 8e6, 0, 'Medium gets there after 8 million tokens of wrong turns: more energy than the whole term’s budget.'),
@@ -70,7 +70,8 @@ const JOBS = [
       { say: 'Any fix that passes is fine; I review the diff either way.', ok: ['m', 'l', 'none'] },
       { say: 'I would rather fix it myself and learn the code.', ok: ['none'] },
     ] },
-  { title: 'Answer a question about the 1985 Watsonville cannery strike', who: 'the person asking, and the families and organizers whose history it is',
+  { short: 'strike question', title: 'Answer a question about the 1985 Watsonville cannery strike', who: 'the person asking, and the families and organizers whose history it is',
+    gloss: 'Archive search: the model searches a document archive, reads the passages it finds and cites them.',
     routes: [
       r('s', 'Small', 's', 3e3, 0, 'Small has not memorized obscure local history, and makes things up.'),
       r('m', 'Medium', 'm', 3e3, 0, 'Medium half-remembers and mixes up the dates.'),
@@ -82,7 +83,7 @@ const JOBS = [
       { say: 'A quick, fair summary is enough; it is for a class discussion.', ok: ['l', 'rag', 'none'] },
       { say: 'Cite what the community wrote; no unsourced claims about our strike.', ok: ['rag', 'none'] },
     ] },
-  { title: 'Translate the move-in guide into Spanish', who: 'Spanish-speaking residents',
+  { short: 'move-in guide', title: 'Translate the move-in guide into Spanish', who: 'Spanish-speaking residents',
     routes: [
       r('s', 'Small', 's', 2e4, 0, 'The smallest model’s Spanish reads awkwardly and drops details.'),
       r('m', 'Medium', 'm', 2e4, 0, 'Medium reads naturally. Nobody fluent has checked it.'),
@@ -102,7 +103,8 @@ const tokText = t => t >= 1e6 ? `${nice(t / 1e6)}M` : `${nice(t / 1e3)}k`;
 const cost = rt => rt.model ? rt.tokens / 1e6 * tier(rt.model).price : 0;
 const kwh = rt => rt.model ? rt.tokens * tier(rt.model).j / 3.6e6 : 0;
 const routeOf = (job, id) => job.routes.find(x => x.id === id);
-const sub = rt => [rt.model ? `${usd(cost(rt))} · ${tokText(rt.tokens)} tok` : '$0', rt.hours ? `+${nice(rt.hours)} h of a person` : null].filter(Boolean).join(' · ');
+const kwhText = k => k >= 0.1 ? `${k.toFixed(2)} kWh` : k >= 0.001 ? `${k.toFixed(3)} kWh` : 'under 0.001 kWh';
+const sub = rt => [rt.model ? `${usd(cost(rt))} · ${tokText(rt.tokens)} tok · ${kwhText(kwh(rt))}` : '$0 · 0 kWh', rt.hours ? `+${nice(rt.hours)} h of a person` : null].filter(Boolean).join(' · ');
 
 class CostsB extends Explorable {
   static prediction = {
@@ -111,11 +113,11 @@ class CostsB extends Explorable {
       { label: 'The hardest jobs, which need the most capable model', feedback: 'Hard jobs are often small: a question, a document, a few thousand tokens. Even on a large model they cost cents. The bill is driven by volume, so the place to look first is the routine work you run millions of tokens through.' },
       { label: 'Routine, high-volume jobs on a bigger model than they need', correct: true, feedback: 'Yes. You just saw that cost is price times tokens; across a whole office, the tokens term dominates. Routine jobs run millions of tokens, so moving them to a small model, or off AI, saves far more than anything you do with the hard jobs.' },
     ],
-    after: 'Now settle with the people each job affects what counts as done, then right-size the plan. Prices, energy and the verdicts are simulated.',
+    after: 'Estimate the biggest job’s share, then for every job pick the standard you judge the people it affects would set and a route that meets it, and run the term until every job meets its standard within both the money and the energy budget. Prices, energy and the verdicts are simulated.',
   };
 
   static literacies = {
-    read: 'You interpret six jobs and what the people each one affects say counts as done, then read the verdicts after each run.',
+    read: 'You interpret six jobs and judge what the people each one affects would say counts as done, then read the verdicts after each run.',
     write: 'You compose a term’s plan, a standard and a route for every job, and revise it after reading how each went.',
     count: 'You estimate what share of the all-Medium bill its biggest job takes, then see the real share, and keep two budgets and the people-hours in view.',
   };
@@ -154,6 +156,7 @@ class CostsB extends Explorable {
     this.std = JOBS.map(() => null); // index of the standard settled for each job
     this.checks = 0;
     this.checked = JOBS.map(() => false);
+    this.short = new Set(); // jobs that fell short on the last run and are unchanged since
 
     this.costMeter = this.meter('Money', BUDGET_USD);
     this.energyMeter = this.meter('Energy', BUDGET_KWH);
@@ -170,7 +173,8 @@ class CostsB extends Explorable {
       const li = h('li', { class: 'card job' },
         h('div', { class: 'title' }, job.title),
         h('div', { class: 'who' }, `Affects ${job.who}.`),
-        h('div', { class: 'label' }, h('strong', {}, 'Done means: '), 'which standard did they settle on?'),
+        job.gloss ? h('div', { class: 'who' }, job.gloss) : null,
+        h('div', { class: 'label' }, h('strong', {}, 'Done means: '), 'which standard would they set? (your judgment)'),
         h('div', { class: 'stds', role: 'group', 'aria-label': `What counts as done for: ${job.title}` }, stdButtons),
         h('div', { class: 'label' }, h('strong', {}, 'Route:')),
         h('div', { class: 'tiers', role: 'group', 'aria-label': `Route for: ${job.title}` }, buttons),
@@ -183,7 +187,7 @@ class CostsB extends Explorable {
     this.guess = null;
     this.guessIn = h('input', { type: 'range', min: 0, max: 100, step: 5, value: 30, 'aria-label': 'Your estimate, percent of the bill', 'aria-valuetext': '30 percent',
       oninput: () => { this.guessVal.textContent = `${this.guessIn.value}%`; this.guessIn.setAttribute('aria-valuetext', `${this.guessIn.value} percent`); } });
-    this.guessVal = h('span', { class: 'num' }, '30%');
+    this.guessVal = h('span', { class: 'num' }, '30% (starting point: move it)');
     this.guessBtn = h('button', { type: 'button', onclick: () => this.lockGuess() }, 'Lock in my estimate');
     this.guessOut = h('p', { class: 'guess-out', 'aria-live': 'polite' });
 
@@ -199,6 +203,7 @@ class CostsB extends Explorable {
       this.result,
     );
     this.render();
+    this.status();
   }
 
   meter(label, budget) {
@@ -221,6 +226,7 @@ class CostsB extends Explorable {
       h('strong', {}, `${share}%: `), `“${JOBS[top].title}” costs ${usd(costs[top])} of ${usd(total)}. `,
       `You said ${this.guess}%, ${gap <= 10 ? 'close.' : `${gap} points ${this.guess < share ? 'low' : 'high'}.`} `,
       h('span', { class: 'muted' }, 'Start there.'));
+    this.status();
     if (this.passed) this.finish();
   }
 
@@ -233,10 +239,27 @@ class CostsB extends Explorable {
   touch(i) {
     this.checked[i] = false;
     this.passed = false;
+    this.short.delete(i);
     this.render();
-    const settled = this.std.filter(k => k != null).length;
-    const moved = this.plan.filter(p => p !== 'm').length;
-    this.progress(settled + moved, JOBS.length * 2, `${settled} of ${JOBS.length} standards settled; ${moved} jobs moved off the default. Run the term to see how each one went.`);
+    this.status();
+  }
+
+  // Names what is left, from the current state, so it never goes stale.
+  status() {
+    if (this.passed && this.guess != null) return;
+    const { usdSum, kwhSum } = this.totals();
+    const unset = JOBS.filter((_, i) => this.std[i] == null).map(j => j.short);
+    const left = [
+      this.guess == null ? 'lock in your estimate at the top' : null,
+      unset.length ? `pick a standard for: ${unset.join(', ')}` : null,
+      this.short.size ? `change the route or standard for: ${[...this.short].map(i => JOBS[i].short).join(', ')}` : null,
+      usdSum > BUDGET_USD ? `bring money under ${usd(BUDGET_USD)} (now ${usd(usdSum)})` : null,
+      kwhSum > BUDGET_KWH ? `bring energy under ${BUDGET_KWH} kWh (now ${kwhSum.toFixed(2)})` : null,
+      this.passed ? null : 'run the term',
+    ].filter(Boolean);
+    left[0] = left[0][0].toUpperCase() + left[0].slice(1);
+    const done = JOBS.length - unset.length + (this.guess != null) + !!this.passed;
+    this.progress(done, JOBS.length + 2, `${left.join('; ')}.`);
   }
 
   agree(i, k) { this.std[i] = k; this.touch(i); }
@@ -263,18 +286,19 @@ class CostsB extends Explorable {
   check() {
     const unset = this.std.filter(k => k == null).length;
     if (unset) {
-      this.result.replaceChildren(h('p', {}, h('strong', {}, 'Not yet: '), `settle what counts as done for ${unset} more job${unset > 1 ? 's' : ''} first. The people each job affects set that, not the budget.`));
+      this.result.replaceChildren(h('p', {}, h('strong', {}, 'Not yet: '), `pick what counts as done for ${unset} more job${unset > 1 ? 's' : ''} first: the standard you judge the people it affects would set, not the one the budget prefers.`));
       return;
     }
     this.checks++;
     const { usdSum, kwhSum, hourSum } = this.totals();
     let good = 0;
+    this.short.clear();
     this.cards.forEach((c, i) => {
       const job = JOBS[i], st = job.standards[this.std[i]], rt = routeOf(job, this.plan[i]);
       const ok = st.ok.includes(rt.id);
       // Overkill: another model route meets the same standard for less money and no extra person-time.
       const overkill = ok && rt.model && job.routes.some(x => st.ok.includes(x.id) && x.model && !x.hours && cost(x) < cost(rt));
-      if (ok) good++;
+      if (ok) good++; else this.short.add(i);
       this.checked[i] = true;
       c.verdict.hidden = false;
       c.verdict.replaceChildren(h('b', { 'data-ok': String(ok) },
@@ -292,23 +316,26 @@ class CostsB extends Explorable {
       const large = this.plan.filter(p => p === 'l').length;
       const noModel = this.plan.filter((p, i) => !routeOf(JOBS[i], p).model).length;
       const jobs = n => `${n || 'no'} job${n === 1 ? '' : 's'}`;
+      const noModelText = noModel ? `${jobs(noModel)} used no model` : 'every job used a model';
       this.result.replaceChildren(h('div', { class: 'debrief' },
-        h('strong', {}, 'The term met every standard the people affected set. '),
-        `${usd(usdSum)} and ${kwhSum.toFixed(2)} kWh${hourSum ? `, plus about ${nice(hourSum)} hours of people’s time that no budget meter counts` : ''}. `,
-        `Large ran ${jobs(large)}; ${jobs(noModel)} used no model. `,
+        h('strong', {}, 'The term met every standard, as you judged the people affected would set them. '),
+        `${usd(usdSum)} and ${kwhSum.toFixed(2)} kWh${hourSum ? `, plus about ${nice(hourSum)} hour${hourSum === 1 ? '' : 's'} of people’s time that no budget meter counts` : ''}. `,
+        `Large ran ${jobs(large)}; ${noModelText}. `,
+        'You judged those standards for them; asking the people themselves is slower and can be dominated by the confident, which is the Dissent’s worry. ',
         'This is one simulated office: other standards, set by other people, would make a different plan right.',
         this.guess == null ? h('p', { style: 'margin:.4rem 0 0' }, 'One more step: lock in your estimate at the top.') : null));
+      this.status();
       this.finish();
     } else {
       this.result.replaceChildren(h('p', {}, h('strong', {}, 'Not yet: '), `${problems.join('; ')}. Read the verdicts, adjust, and run it again.`));
-      this.progress(good, JOBS.length, `${good} of ${JOBS.length} jobs meet their standard; ${problems.join('; ')}.`);
+      this.status();
     }
   }
 
   finish() {
     if (!this.passed || this.guess == null) return;
     this.result.querySelector('.debrief p')?.remove();
-    this.complete('In this simulated office, enough was set by the people each job affects: small models for routine bulk work, a large one only where it took the short path and the standard allowed a model, and search over community sources, a person’s check, or no AI where those met the standard better.');
+    this.complete('In this simulated office, enough was what you judged the people each job affects would set: small models for routine bulk work, a large one only where it took the short path and the standard allowed a model, and search over community sources, a person’s check, or no AI where those met the standard better.');
   }
 }
 

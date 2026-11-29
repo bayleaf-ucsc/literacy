@@ -35,13 +35,14 @@ const G_LO = 3, G_STEPS = 36;                // guess slider: 10^3 to 10^12 in q
 
 const toPos = (v, lo, hi) => Math.round(1000 * Math.log(v / lo) / Math.log(hi / lo));
 const fromPos = (p, lo, hi) => lo * Math.pow(hi / lo, p / 1000);
-const nice = x => Number(x.toPrecision(2));
-const rough = x => {
+const nice = (x, d = 2) => Number(x.toPrecision(d));
+const rough = (x, d = 2) => {
   for (const [v, s] of [[1e15, ' quadrillion'], [1e12, ' trillion'], [1e9, ' billion'], [1e6, ' million'], [1e3, ' thousand']])
-    if (x >= v) return `${nice(x / v)}${s}`;
-  return String(nice(x));
+    if (x >= v) return `${nice(x / v, d)}${s}`;
+  return String(nice(x, d));
 };
-const gbText = gb => gb >= 1000 ? `${nice(gb / 1000)} TB` : `${gb < 10 ? nice(gb) : Math.round(gb)} GB`;
+// Three significant figures below 1 TB, so near-misses (16.2 GB on a 16 GB laptop) show.
+const gbText = gb => gb >= 1000 ? `${nice(gb / 1000)} TB` : `${nice(gb, 3)} GB`;
 const needGB = (m, bits) => m.b * bits / 8 * ROOM;
 const home = (m, bits) => BINS.find(d => d.gb >= needGB(m, bits)).id;
 
@@ -50,9 +51,9 @@ class ParametersM extends Explorable {
     question: 'A 70-billion-parameter model stored at 4 bits per parameter, plus some working room. What is the smallest device that can hold it?',
     options: [
       { label: 'A 64 GB workstation', correct: true, feedback: '4 bits is half a byte, so 70 billion parameters take about 35 GB. Assume roughly 20% more for the system and the context and you need about 42 GB: a workstation holds it. Holding it is the first question; speed comes next.' },
-      { label: 'Only a data-center server', feedback: 'That is true at 16 bits (2 bytes each, 140 GB of weights). At 4 bits each parameter is half a byte, so the weights are about 35 GB, and with an assumed 20% working room about 42 GB: a 64 GB workstation holds it.' },
+      { label: 'Only a data-center server', feedback: 'At 1 byte per parameter, 70 billion parameters take about 70 GB, already more than a workstation. But 4 bits is half a byte, so halve it: about 35 GB of weights, and with an assumed 20% extra for working room about 42 GB. A 64 GB workstation holds it.' },
     ],
-    after: 'First a guess about how much text a small model is trained on, then a tool, then a shelf to sort with it.',
+    after: 'Lock in a guess of how much text a phone-sized model is trained on; then, using the instrument, put each of six models on the smallest device that holds it, and solve that shelf at two precisions.',
   };
 
   static literacies = {
@@ -144,7 +145,7 @@ class ParametersM extends Explorable {
         this.shelf, this.shelfNote),
       h('section', { class: 'card' },
         h('h3', {}, 'Challenge: shelve six models'),
-        h('p', { style: 'margin:0' }, 'Put each model on the ', h('strong', {}, 'smallest'), ' device that holds it. Pick a model, then a device. Use the instrument to size each device; its bits setting is the shelf\'s precision. Solve at two precisions. Fits are rough weight-loading estimates under the 20% assumption, not proof a model runs fast enough there.'),
+        h('p', { style: 'margin:0' }, 'Put each model on the ', h('strong', {}, 'smallest'), ' device that holds it. Pick a model, then a device. Use the instrument to size each device; its bits setting is the shelf\'s precision. Solve at two precisions. Each chip shows its weights at the current precision; add 20% working room before you compare with a device. Fits are rough weight-loading estimates under the 20% assumption, not proof a model runs fast enough there.'),
         this.tray,
         h('div', { class: 'bins' }, this.bins.map(b => b.el)),
         h('div', { class: 'row', style: 'margin-top:0.5rem' }, this.checkBtn, this.bitsNote),
@@ -153,8 +154,10 @@ class ParametersM extends Explorable {
     root.append(
       h('section', { class: 'card' },
         h('h3', {}, 'Estimate first'),
-        h('p', { style: 'margin:0 0 0.5rem' }, 'Fill a 4 GB phone with the largest model it holds at 4 bits per parameter (assuming 20% of memory goes to working room), trained at 20 tokens per parameter. How much training text is that, in 1,000-word page equivalents? Repeats count; this is text seen, not distinct books or what the model can recall.'),
-        h('div', { class: 'ctl', style: 'margin-bottom:0.5rem' }, h('label', {}, 'Your guess', this.guessVal), this.guess),
+        h('p', { style: 'margin:0 0 0.5rem' }, 'Fill a 4 GB phone with the largest model it holds at 4 bits per parameter (assuming it needs the weights plus 20% extra for working room), trained at 20 tokens per parameter. How much training text is that, in 1,000-word page equivalents? Repeats count; this is text seen, not distinct books or what the model can recall.'),
+        h('div', { class: 'ctl', style: 'margin-bottom:0.5rem' }, h('label', {}, 'Your guess', this.guessVal), this.guess,
+          h('div', { class: 'row muted', 'aria-hidden': 'true', style: 'justify-content:space-between;font-size:0.8rem' },
+            ['1 thousand', '1 million', '1 billion', '1 trillion'].map(t => h('span', {}, t)))),
         this.lockBtn, this.reveal),
       this.tool);
     this.showGuess();
@@ -220,7 +223,7 @@ class ParametersM extends Explorable {
     this.ratioVal.textContent = `${this.ratio}x`;
     this.rat.setAttribute('aria-valuetext', `${this.ratio} tokens per parameter`);
     const bytes = this.bits / 8;
-    this.out.params.replaceChildren(`about ${rough(params)} parameters `, h('small', {}, `(${gbText(this.gb)} ÷ 1.2 assumed working room ÷ ${bytes} byte${bytes === 1 ? '' : 's'})`));
+    this.out.params.replaceChildren(`about ${rough(params, 3)} parameters `, h('small', {}, `(${gbText(this.gb)} ÷ 1.2 assumed working room ÷ ${bytes} byte${bytes === 1 ? '' : 's'})`));
     this.out.tokens.replaceChildren(`about ${rough(tokens)} `, h('small', {}, `(× ${this.ratio})`));
     this.out.words.replaceChildren(`about ${rough(words)} `, h('small', {}, '(× 0.75)'));
     this.out.pages.replaceChildren(h('strong', {}, `about ${rough(pages)}`), ' ', h('small', {}, '(÷ 1,000, rough)'));
@@ -236,7 +239,10 @@ class ParametersM extends Explorable {
     this.shelf.replaceChildren(...Array.from({ length: n }, (_, i) =>
       h('span', { class: 'spine', style: { height: `${2 + ((i * 7) % 5) * 0.25}rem`, background: tones[(i * 5) % 4] } })));
     this.shelf.setAttribute('aria-label', `${n} spines, each standing for ${rough(unit)} books of 300 pages, about ${rough(books)} book equivalents of training text in all (rough, repeats counted)`);
-    this.shelfNote.textContent = `Each spine = ${rough(unit)} books of 300 pages; about ${rough(books)} book equivalents of training text in all (rough). Repeats count, so these are not distinct books, and not what the model can recall.`;
+    // The unit changes by tens as the total grows; say so, or the shelf looks like it shrank.
+    const rescaled = this.spineUnit && this.spineUnit !== unit;
+    this.spineUnit = unit;
+    this.shelfNote.textContent = `${rescaled ? 'Scale changed: each' : 'Each'} spine = ${rough(unit)} books of 300 pages; about ${rough(books)} book equivalents of training text in all (rough). Repeats count, so these are not distinct books, and not what the model can recall.`;
   }
 
   pick(id) {
@@ -275,12 +281,15 @@ class ParametersM extends Explorable {
   chip(m) {
     const placed = this.place[m.id];
     const verdict = this.checked && placed ? (placed === home(m, this.bits) ? 'right' : 'wrong') : '';
-    const need = `~${gbText(needGB(m, this.bits))}`;
+    // Before a miss, the chip shows its weights only: adding the 20% is the reader's step.
+    const size = verdict === 'wrong'
+      ? `needs about ${gbText(needGB(m, this.bits))} with room`
+      : `${gbText(m.b * this.bits / 8)} weights`;
     return h('button', {
       type: 'button', class: `chip ${verdict}`, 'data-model': m.id, 'aria-pressed': String(this.selected === m.id),
-      'aria-label': `${m.id} model${verdict ? `, ${verdict}` : ''}${verdict === 'wrong' ? `, needs about ${gbText(needGB(m, this.bits))}` : ''}`,
+      'aria-label': `${m.id} model, ${size}${verdict ? `, ${verdict}` : ''}`,
       onclick: () => this.pick(m.id),
-    }, m.id, verdict === 'wrong' ? h('small', {}, need) : null);
+    }, m.id, h('small', {}, size));
   }
 
   render() {
@@ -296,17 +305,31 @@ class ParametersM extends Explorable {
     this.report();
   }
 
+  // What remains, named concretely, for the shell's "Left to do" line.
+  todo() {
+    const b = `${this.bits}-bit`;
+    const unplaced = MODELS.filter(m => !this.place[m.id]).map(m => m.id);
+    const steps = [];
+    if (this.solved.has(this.bits)) steps.push('switch bits in the instrument and fix the shelf at a second precision');
+    else {
+      if (unplaced.length) steps.push(`shelve ${unplaced.join(', ')} at ${b}, then press Check`);
+      else if (this.checked) steps.push(`move the misplaced models at ${b} and press Check again`);
+      else steps.push(`press Check at ${b}`);
+      if (!this.solved.size) steps.push('then solve the shelf at a second precision');
+    }
+    return `${steps.join('; ')}.`;
+  }
+
   report() {
     if (!this.bitsNote) return;
-    const placed = MODELS.length - MODELS.filter(m => !this.place[m.id]).length;
     const done = (this.guessed ? 1 : 0) + this.solved.size;
     const total = 1 + ROUNDS;
     if (done === total) {
       this.complete('Under these assumptions, a model sized to fill a phone\'s memory implies training text on the order of a hundred million page equivalents (repeats counted, not distinct books or what it can recall); halving the bits per parameter can move a model down a whole device, and the largest here fit none of these four. Fitting in memory is only the first question: speed, licensing, and who helps you run it come next.');
     } else {
       this.progress(done, total, this.guessed
-        ? `Estimate made; ${placed} of ${MODELS.length} shelved at ${this.bits}-bit; ${this.solved.size} of ${ROUNDS} precisions solved.`
-        : 'Make your estimate to unlock the instrument.');
+        ? this.todo()
+        : 'lock in your page estimate to unlock the instrument; then shelve six models at two precisions.');
     }
   }
 }

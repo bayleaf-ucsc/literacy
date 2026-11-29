@@ -3,7 +3,7 @@
 // ledger shows who can read, what it costs, what model you get and who keeps
 // it running; before moving on, the learner names the trade the step made.
 // The learner can stop at any stop, saying why it is enough for them; then a
-// classmate wants to use their setup, and they decide whether to share it and
+// colleague or classmate wants to use their setup, and they decide whether to share it and
 // draft what they would owe them. Prices and model sizes are illustrative;
 // Pouch is experimental.
 import { Explorable, h } from '../js/kit.js';
@@ -23,7 +23,7 @@ const STOPS = [
       { label: 'Let them use your account', text: 'They would see your chat history and you theirs, under one set of terms, and most services forbid it. Lending an account is not the same as providing a service.' },
     ] },
   { name: 'A ZDR API, through a client you pick', where: 'a provider’s cloud',
-    read: 'Processed in passing; the provider contracts not to keep or train on it. A contract, not a lock, and request metadata is still kept.',
+    read: 'Processed in passing under zero data retention (ZDR): the provider contracts not to keep your text or train on it. A contract, not a lock, and request metadata is still kept.',
     cost: 'Pay per token: cents per task (illustrative).',
     model: 'Many of the same frontier models, and you choose which one. Features, tools and versions can differ from the vendor’s own app.',
     upkeep: 'Mostly theirs; you choose and configure the client.',
@@ -36,7 +36,7 @@ const STOPS = [
       { label: 'Help them set up their own key', text: 'They pick a client and pay their own per-token bill. Their settings, and whatever their client logs, are theirs.' },
       { label: 'Run a client for them on your key', text: 'You pay for their tokens, and whatever your client logs about their prompts is yours to read. You now decide which model they get, and when it changes.' },
     ] },
-  { name: 'BayLeaf Sealed', where: 'an attested Tinfoil enclave, relayed by BayLeaf',
+  { name: 'BayLeaf Sealed', where: 'an attested Tinfoil enclave (Tinfoil runs models on sealed hardware that proves which code it runs), relayed by BayLeaf',
     read: 'Encrypted in your page to the enclave. BayLeaf relays ciphertext it cannot read; you check the enclave’s attestation instead of trusting a promise. You still trust BayLeaf’s page code, your browser and your device.',
     cost: 'Covered for campus users in this setup (illustrative); someone still pays for the chips.',
     model: 'Large open-weight models only: the ones the enclave provider hosts.',
@@ -74,7 +74,7 @@ const STOPS = [
     q: { options: [
       { label: 'Nothing to install, but only small models fit in a tab', correct: true, feedback: 'Yes. No install at all, and the tab’s small memory share you met in the checker is the price. You also trust whoever serves the page, each time it loads.' },
       { label: 'A browser model is more capable, because it is newer', feedback: 'Newness is not size. As the checker showed, a tab gets only part of your device’s memory: good for short tasks, not the hardest ones.' },
-    ] },
+    ], note: 'Home still has a landlord here: whoever serves the page can change its code, and so your model, the next time you load it. Only a copy of the page you keep yourself puts that choice back in your hands.' },
     endings: [
       { label: 'Send them the page', text: 'They open it and run their own copy in their own browser. You operate nothing for them, but the page’s publisher still decides what code loads each time it opens, and their device has to be up to it.' },
       SERVE_LAPTOP,
@@ -91,12 +91,12 @@ class HomeB extends Explorable {
       { label: 'No: each step trades something, such as model size, money or upkeep, for control', correct: true, feedback: 'Right. Control tends to rise as you move home, but the biggest models drop away and keeping things running becomes your job. Some steps cost more money, some less. The ledger at each stop shows the trade.' },
       { label: 'Yes: once a model fits, running it yourself is better on every count', feedback: 'Better on some counts, not every count. Fitting is the floor: what fits is smaller than the frontier, and the upkeep is now yours. The ledger at each stop shows what each step trades.' },
     ],
-    after: 'Now move a request toward home one step at a time, and stop wherever it is enough for you. Costs and model sizes are illustrative, and Pouch is experimental.',
+    after: 'Move a request toward home one stop at a time, naming what each step traded, and stop wherever it is enough for you. There, say why, estimate an hour of laptop electricity if you have not yet, decide what to do for a colleague or classmate who wants your setup, and draft them a note that covers all three points (costs and model sizes are illustrative; Pouch is experimental).',
   };
 
   static literacies = {
     read: 'You read a four-row ledger at each stop, name the trade the step made, and decide where to stop.',
-    write: 'You write why your stop is enough, then draft the note you would send a classmate who wants to use your setup.',
+    write: 'You write why your stop is enough, then draft the note you would send a colleague or classmate who wants to use your setup.',
     count: 'You estimate what an hour of generating on your laptop costs in electricity, then compare it with a monthly subscription.',
   };
 
@@ -121,6 +121,7 @@ class HomeB extends Explorable {
     .opts button { text-align: left; }
     .opts button:disabled { opacity: 1; color: var(--lit-muted); }
     .opts button[data-picked] { border-color: var(--lit-work); background: var(--lit-work-tint); color: var(--lit-fg); }
+    .opts button[data-right] { border: 2px solid var(--lit-good); color: var(--lit-fg); }
     .fb { margin-top: 0.4rem; font-size: 0.9rem; }
     .fb b[data-ok=true] { color: var(--lit-good); }
     .fb b[data-ok=false] { color: var(--lit-bad); }
@@ -177,14 +178,35 @@ class HomeB extends Explorable {
     this.ending = null;
     this.render();
     this.endingBox.querySelector('textarea')?.focus();
-    this.progress(this.answers.filter(a => a != null).length, this.stop + 3, `You stopped at ${STOPS[this.stop].name}. Say why, then answer your classmate.`);
   }
 
   answer(i, j) {
     this.answers[i] = j;
     this.render();
-    const answered = this.answers.filter(a => a != null).length;
-    this.progress(answered, STOPS.length - 1, `${answered} trades named. Move on, or stop where it is enough for you.`);
+  }
+
+  // The status line names what is left, from wherever the learner is now.
+  status() {
+    const s = STOPS[this.at];
+    let left;
+    if (this.stop == null) {
+      left = s.q && this.answers[this.at] == null ? ['answer “What did this step trade?” to move on']
+        : s.est && this.estimate == null ? ['estimate what an hour of generating costs']
+        : [this.at === STOPS.length - 1 ? 'stop here, or step back to a stop that is enough for you' : 'move closer to home, or stop where it is enough for you'];
+    } else {
+      const unticked = CHECKS.filter((_, k) => !this.ticks[k]);
+      left = [
+        ...STOPS.slice(1, this.stop + 1).filter((_, k) => this.answers[k + 1] == null).map(x => `name the trade at ${x.name}`),
+        words(this.reason) < 6 && 'say why this stop is enough (at least 6 words)',
+        this.estimate == null && 'estimate what an hour of generating costs',
+        this.ending == null && 'choose what to do for your colleague or classmate',
+        this.ending != null && (words(this.note) < 5 ? 'draft the note and tick what it covers'
+          : unticked.length && `revise and tick the note until it says ${unticked.join('; ')}`),
+      ].filter(Boolean);
+    }
+    if (!left.length) return;
+    const n = left.join('; ');
+    this.progress(this.answers.filter(a => a != null).length, STOPS.length - 1, n[0].toUpperCase() + n.slice(1) + '.');
   }
 
   // Rough: a laptop drawing ~50 W while generating, electricity at ~$0.30 per kWh.
@@ -202,7 +224,7 @@ class HomeB extends Explorable {
     const body = this.estimate == null
       ? h('div', { class: 'row' }, input, h('span', {}, 'cents'), h('button', { type: 'button', onclick: lock }, 'Check'))
       : h('p', { style: 'margin:.3rem 0 0' }, h('strong', {}, `About ${actual} cents. `),
-        `50 W for an hour is 0.05 kWh, times $0.30. You said ${this.estimate}${Math.abs(this.estimate - actual) <= 1 ? ', close' : ''}. `,
+        `50 W for an hour is 0.05 kWh, times $0.30. You said ${this.estimate}${Math.abs(this.estimate - actual) <= actual * 0.05 ? ', exactly' : Math.abs(this.estimate - actual) <= 1 ? ', close' : ''}. `,
         h('span', { class: 'muted' }, `A $20 monthly plan buys about ${Math.round(2000 / actual).toLocaleString()} such hours, though not the same service: it brings bigger models and someone else’s upkeep. The laptop itself is the real cost.`));
     return h('div', { class: 'est' },
       h('div', {}, h('strong', {}, 'Estimate: '), lead || '', 'a laptop draws roughly 50 W while it generates. At about $0.30 per kWh (rough), what does an hour of generating cost?'),
@@ -224,13 +246,17 @@ class HomeB extends Explorable {
       const picked = this.answers[this.at];
       const opts = s.q.options.map((o, j) => h('button', {
         type: 'button', disabled: picked != null, 'data-picked': picked === j,
+        // After a miss, the trade the step actually made is marked, so it is seen either way.
+        'data-right': picked != null && !s.q.options[picked].correct && o.correct,
         onclick: () => this.answer(this.at, j),
-      }, o.label));
+      }, o.label, picked != null && !s.q.options[picked].correct && o.correct ? h('span', { class: 'sr' }, ' (the trade this step made)') : null));
       const o = picked != null ? s.q.options[picked] : null;
       q = h('div', { class: 'q' },
         h('p', {}, 'What did this step trade?'),
         h('div', { class: 'opts', role: 'group', 'aria-label': 'What did this step trade?' }, opts),
-        o ? h('div', { class: 'fb' }, h('b', { 'data-ok': String(!!o.correct) }, o.correct ? 'Yes. ' : 'Not quite. '), o.feedback.replace(/^Yes\. /, '')) : null);
+        o ? h('div', { class: 'fb' }, h('b', { 'data-ok': String(!!o.correct) }, o.correct ? 'Yes. ' : 'Not quite. '), o.feedback.replace(/^Yes\. /, ''),
+          o.correct ? '' : ' The trade it made is marked above.') : null,
+        o && s.q.note ? h('p', { class: 'fb' }, s.q.note) : null);
     }
     this.stage.replaceChildren(
       h('h3', {}, `${this.at + 1}. ${s.name}`),
@@ -244,6 +270,7 @@ class HomeB extends Explorable {
     this.stopBtn.disabled = blocked || this.stop === this.at;
     this.stopBtn.textContent = last ? 'Stop here: all the way home' : 'Stop here: this is enough';
     this.renderEnding();
+    this.status();
   }
 
   renderEnding() {
@@ -260,15 +287,16 @@ class HomeB extends Explorable {
     showReason();
     const opts = s.endings.map((e, j) => h('button', {
       type: 'button', 'data-picked': this.ending === j, 'aria-pressed': String(this.ending === j),
-      onclick: () => { this.ending = j; this.renderEnding(); this.finish(); },
+      onclick: () => { this.ending = j; this.renderEnding(); this.finish(); this.endingBox.querySelector('#note')?.focus(); },
     }, e.label));
     this.endingBox.replaceChildren(h('div', { class: 'card' },
       h('h3', { style: 'margin:0 0 .3rem;font-size:1.05rem' }, `You stop at: ${s.name}`),
       h('label', { for: 'reason' }, h('strong', {}, 'Why is this stop enough for you, for now? '), 'Name what you keep and what you give up, from the ledger.'),
       reason, reasonStatus,
-      this.estimate == null ? this.estimateBox('for comparison with a laptop server further home, ') : null,
-      h('h4', {}, 'A classmate asks to use your setup'),
-      h('p', { style: 'margin:0 0 .5rem' }, 'What you have works for you. A classmate wants it too. What do you do?'),
+      // Kept after locking, so the verdict stays visible; the localhost stop shows its own.
+      !s.est ? this.estimateBox('for comparison with a laptop server further home, ') : null,
+      h('h4', {}, 'A colleague or classmate asks to use your setup'),
+      h('p', { style: 'margin:0 0 .5rem' }, 'What you have works for you. They want it too. What do you do?'),
       h('div', { class: 'opts', role: 'group', 'aria-label': 'Your choice' }, opts),
       this.ending != null ? [
         h('p', { class: 'fb' }, s.endings[this.ending].text),
@@ -300,6 +328,7 @@ class HomeB extends Explorable {
   }
 
   finish() {
+    this.status();
     if (this.stop == null || this.ending == null || this.estimate == null) return;
     if (this.answers.slice(1, this.stop + 1).some(a => a == null)) return;
     if (words(this.reason) < 6 || words(this.note) < 5 || this.ticks.some(t => !t)) return;

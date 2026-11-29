@@ -21,12 +21,13 @@ const SKILLS = [
 ];
 
 const REQUESTS = [
-  { text: 'Can you reserve a study room for four of us on Thursday?', want: 'study-rooms' },
-  { text: 'When is the CMPM 120 assignment due in Canvas?', want: 'canvas-grades' },
-  { text: "Put my bibliography in our lab's citation style, please.", want: 'lab-citations' },
-  { text: "What did the professor say about shaders in Tuesday's lecture?", want: 'yuja-captions' },
-  { text: 'Write a haiku about the redwoods.', want: null },
+  { text: 'Can you reserve a study room for four of us on Thursday?', want: 'study-rooms', short: 'study room' },
+  { text: 'When is the CMPM 120 assignment due in Canvas?', want: 'canvas-grades', short: 'Canvas due date' },
+  { text: "Put my bibliography in our lab's citation style, please.", want: 'lab-citations', short: 'bibliography' },
+  { text: "What did the professor say about shaders in Tuesday's lecture?", want: 'yuja-captions', short: 'shaders lecture' },
+  { text: 'Write a haiku about the redwoods.', want: null, short: 'haiku' },
 ];
+const num = n => n.toLocaleString('en-US');
 
 const STOP = new Set(('a about an and are as at be by can did do does for from has have how i if in into is it its me my of on or our please '
   + 'so some someone that the their them they this to up us use was we what when where which who wants asks with would you your four').split(' '));
@@ -62,7 +63,7 @@ class SkillsA extends Explorable {
       { label: 'Thirty short descriptions, then the full text of only the skills that match', correct: true,
         feedback: 'Right. In typical harnesses the names and descriptions stay in view, like a table of contents. A skill\'s full text loads when the model judges it fits the task (or someone invokes it by name), so the description largely decides whether your skill gets used.' },
     ],
-    after: 'Below, a crude word-overlap scorer stands in for that matching. Guess first, then look at the scores.',
+    after: 'Guess which skill each of the five requests loads (a crude word-overlap scorer stands in for the model), then edit the description that missed until its request routes right and nothing else breaks, and estimate what the descriptions cost every session.',
   };
 
   static literacies = {
@@ -125,6 +126,7 @@ class SkillsA extends Explorable {
       this.skillBox, this.ctxBox,
     );
     this.render();
+    this.check();
   }
 
   pick(i) { this.current = i; this.render(); }
@@ -191,13 +193,13 @@ class SkillsA extends Explorable {
       const c = this.cards[k];
       const sc = scores?.find(x => x.id === s.id);
       c.el.dataset.loads = String(!!sc?.loads);
-      c.badge.textContent = !sc ? `body ~${s.body.toLocaleString()} tokens` : sc.loads ? 'loads full text' : 'stays closed';
+      c.badge.textContent = !sc ? `body ~${num(s.body)} tokens` : sc.loads ? 'loads full text' : 'stays closed';
       if (!s.editable) c.desc.replaceChildren(...this.highlight(this.descs[s.id], revealed ? rw : new Set()));
       c.hits.hidden = !sc;
       if (sc) c.hits.replaceChildren(
         h('span', { class: 'pips', 'aria-hidden': 'true' },
           ...[1, 2, 3, 4].map(n => h('i', { class: (n <= sc.hits.length ? 'on' : '') + (n === THRESHOLD ? ' th' : '') }))),
-        `${sc.hits.length} shared word${sc.hits.length === 1 ? '' : 's'}`,
+        `${sc.hits.length} shared word${sc.hits.length === 1 ? '' : 's'} with "${REQUESTS[i].short}"`,
         sc.hits.length ? `: ${sc.hits.join(', ')}` : '');
     });
     this.renderContext(routes);
@@ -227,11 +229,11 @@ class SkillsA extends Explorable {
     const verdict = r > 0.7 && r < 1.4 ? 'within about a third' : `your figure was about ${(r > 1 ? r : 1 / r).toFixed(1)} times ${r > 1 ? 'higher' : 'lower'}`;
     this.ctxBox.replaceChildren(
       h('p', { style: { margin: '0 0 0.5rem' } }, `You estimated ${said} tokens; the four descriptions came to about ${was} (${verdict}). `,
-        `At 30 skills of this size, that is roughly ${(Math.round(was / 4 * 30 / 10) * 10).toLocaleString()} tokens every session before any skill loads, at this rough rate.`),
+        `At 30 skills of this size, that is roughly ${num(Math.round(was / 4 * 30 / 10) * 10)} tokens every session before any skill loads, at this rough rate.`),
       h('div', { style: { fontWeight: 600, marginBottom: '0.3rem' } }, 'Read this turn (rough tokens, characters ÷ 4)'),
-      h('div', { class: 'num' }, `AGENTS.md ${AGENTS_TOKENS} (always) + descriptions ${descTok} (always) + skill text ${bodyTok} (on demand) = `, h('strong', {}, now.toLocaleString())),
+      h('div', { class: 'num' }, `AGENTS.md ${num(AGENTS_TOKENS)} (always) + descriptions ${num(descTok)} (always) + skill text ${num(bodyTok)} (on demand) = `, h('strong', {}, num(now))),
       h('div', { style: { marginTop: '0.3rem' } }, h('span', { class: 'bar', style: { width: pct(now) } }), h('span', { class: 'muted' }, 'this turn')),
-      h('div', {}, h('span', { class: 'bar full', style: { width: '100%', maxWidth: '70%' } }), h('span', { class: 'muted' }, `if every skill loaded: ${all.toLocaleString()}`)),
+      h('div', {}, h('span', { class: 'bar full', style: { width: '100%', maxWidth: '70%' } }), h('span', { class: 'muted' }, `if every skill loaded: ${num(all)}`)),
     );
   }
 
@@ -239,10 +241,12 @@ class SkillsA extends Explorable {
     const lect = REQUESTS.findIndex(r => r.want === 'yuja-captions');
     if (!(lect in this.guesses)) { this.fixBox.replaceChildren(); return; }
     const fixed = loadedId(routes[lect]) === 'yuja-captions';
+    const score = routes[lect].find(s => s.id === 'yuja-captions').hits.length;
     const stolen = REQUESTS.map((r, j) => [r, loadedId(routes[j])]).filter(([r, got]) => r.want !== 'yuja-captions' && got !== r.want);
     this.fixBox.replaceChildren(h('div', { class: 'card', style: { marginTop: '0.5rem' } },
-      fixed ? h('div', { class: 'ok' }, 'The lecture request now loads yuja-captions.')
-        : h('div', {}, h('strong', {}, 'A miss. '), "You know YuJa hosts lecture recordings; the description doesn't say so. Edit it below in the words a student would use, until the lecture request scores at least 2."),
+      fixed ? h('div', { class: 'ok' }, `The "${REQUESTS[lect].short}" request now loads yuja-captions (${score} shared words).`)
+        : h('div', {}, h('strong', {}, 'A miss. '), "YuJa is the campus lecture-recording service; the description doesn't say so. Edit it below in the words a student would use, until the lecture request scores at least 2.",
+          h('span', { class: 'muted' }, ` Right now yuja-captions shares ${score} word${score === 1 ? '' : 's'} with it.`)),
       ...stolen.map(([r]) => h('div', { class: 'warn' }, `Now misrouted: "${r.text}" Keep the description specific.`))));
   }
 
@@ -254,10 +258,13 @@ class SkillsA extends Explorable {
     if (done >= REQUESTS.length + 2) {
       this.complete('In this simulation, a description in tool jargon missed a request until it used a student\'s words. Real harnesses let the model judge, often with the name in view too, but the description is still most of what it has before deciding.');
     } else {
-      this.progress(done, REQUESTS.length + 2, guessed < REQUESTS.length
-        ? `${guessed} of ${REQUESTS.length} requests guessed`
-        : !(allRight && this.edited) ? 'Now fix the missed request by editing the description'
-        : 'Estimate what the descriptions cost every session');
+      const left = [];
+      const unguessed = REQUESTS.filter((r, j) => !(j in this.guesses)).map(r => r.short);
+      if (unguessed.length) left.push(`guess the ${unguessed.join(', ')} request${unguessed.length === 1 ? '' : 's'}`);
+      if (!(allRight && this.edited)) left.push(this.edited ? 'edit yuja-captions until every request routes right'
+        : REQUESTS.findIndex(r => r.want === 'yuja-captions') in this.guesses ? 'fix the missed lecture request by editing yuja-captions' : 'fix any missed request by editing its description');
+      if (!this.costGuess) left.push('estimate what the descriptions cost every session');
+      this.progress(done, REQUESTS.length + 2, left.join('; '));
     }
   }
 }

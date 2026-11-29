@@ -78,7 +78,7 @@ const CASES = [
       app: 'The API stores no prompt or completion content and has request logging off: only metadata such as model, token counts and time.',
       provider: 'ZDR.',
       training: 'Nothing kept anywhere to train on.',
-      flight: 'Yes, in principle. This is a strong zero-operator-access posture, not a guarantee: an operator with deploy rights could ship a build that logs, and no attestation would stop it. The provider also computes on plain text.',
+      flight: 'Yes, in principle. This is a strong zero-operator-access posture: the API stores no prompt or completion content and turns off content logging and caching, so the operator has no standing access to what you wrote (only request metadata, such as model, token counts and times). It is not a guarantee: an operator with deploy rights could ship a build that logs, and no attestation would stop it. The provider also computes on plain text.',
     },
   },
   {
@@ -124,7 +124,7 @@ class RetentionB extends Explorable {
       { label: 'Neither: nothing is kept, so nobody can read it', correct: false,
         feedback: 'Keeping nothing is about later. The plaintext lane handles readable text in flight, and only an operator\'s choice not to log protects it. Sealed is different: BayLeaf carries ciphertext it cannot decrypt.' },
     ],
-    after: 'Now the same distinction on real-world setups, including BayLeaf\'s. Make your call on each card before revealing.',
+    after: 'Now the same distinction on six real-world setups, including BayLeaf\'s: guess the in-flight count, make your call on each card before revealing it, then write a note to the student about what you will do.',
   };
 
   static css = `
@@ -251,7 +251,7 @@ class RetentionB extends Explorable {
       type: 'button', 'aria-current': i === this.i ? 'step' : false, 'data-done': this.answers[i].revealed,
       'aria-label': `Card ${i + 1}: ${c.title}${this.answers[i].revealed ? ' (revealed)' : ''}`,
       onclick: () => { this.i = i; this.render(); },
-    }, String(i + 1))));
+    }, `Card ${i + 1}`)));
 
     if (this.guess == null) {
       this.body.replaceChildren(h('p', { class: 'muted' }, 'Make your guess above to deal the first card.'));
@@ -266,7 +266,7 @@ class RetentionB extends Explorable {
         h('label', { class: 'opt' },
           h('input', { type: 'checkbox', checked: mine, disabled: a.revealed, onchange: e => { e.target.checked ? a.later.add(id) : a.later.delete(id); } }),
           h('span', {}, label)),
-        a.revealed ? this.verdict(truth === mine, `${truth ? 'Yes' : 'No'}${truth === mine ? '' : `, you said ${mine ? 'yes' : 'no'}`}.`, c.why[id]) : null);
+        a.revealed ? this.verdict(truth === mine, `Answer: ${truth ? 'yes' : 'no'}.${truth === mine ? '' : ` You said ${mine ? 'yes' : 'no'}.`}`, c.why[id]) : null);
     });
     const flightOpts = [['yes', 'Yes, if they chose to'], ['no', 'No one could']].map(([v, label]) => h('label', { class: 'opt' },
       h('input', { type: 'radio', name, value: v, checked: a.flight === v, disabled: a.revealed, onchange: () => { a.flight = v; this.revealBtn.disabled = false; } }),
@@ -275,20 +275,27 @@ class RetentionB extends Explorable {
     this.revealBtn = h('button', { type: 'button', class: 'primary', disabled: a.revealed || !a.flight, onclick: () => { a.revealed = true; this.render(); } }, 'Reveal');
 
     this.body.replaceChildren(h('div', { class: 'card' },
-      h('h3', {}, `${this.i + 1}. ${c.title}`),
+      h('h3', { tabindex: '-1' }, `Card ${this.i + 1}. ${c.title}`),
       h('p', { style: { margin: 0 } }, c.setup),
       h('fieldset', {}, h('legend', {}, '30 days later, who could read the essay?'), boxes),
       h('fieldset', { role: 'radiogroup' }, h('legend', {}, 'While it was being answered, could anyone besides you have read it?'), flightOpts,
-        a.revealed ? this.verdict(a.flight === flightTruth, `${c.flight ? 'Yes' : 'No'}.`, c.why.flight) : null),
+        a.revealed ? this.verdict(a.flight === flightTruth, `Answer: ${flightTruth}.${a.flight === flightTruth ? '' : ` You said ${a.flight}.`}`, c.why.flight) : null),
       h('div', { class: 'row nav' },
         a.revealed ? h('span', { class: 'muted' }, `${this.score(this.i)} of 5 right`) : h('span', { class: 'muted' }, 'Tick everyone who applies, then answer the second question.'),
         a.revealed
-          ? (this.i < CASES.length - 1 ? h('button', { type: 'button', class: 'primary', onclick: () => { this.i++; this.render(); } }, 'Next card') : null)
+          ? (this.i < CASES.length - 1 ? h('button', { type: 'button', class: 'primary', onclick: () => { this.i++; this.render(); this.focusCard(); } }, 'Next card') : null)
           : this.revealBtn)));
 
     this.renderGuess();
     this.renderSummary();
     this.renderTell();
+  }
+
+  // The new card replaces the old one in place; bring the reader (and focus) to its heading.
+  focusCard() {
+    const head = this.body.querySelector('h3');
+    head.focus({ preventScroll: true });
+    head.scrollIntoView({ block: 'nearest' });
   }
 
   verdict(ok, head, why) {
@@ -305,9 +312,14 @@ class RetentionB extends Explorable {
     const n = this.answers.filter(a => a.revealed).length;
     if (n < CASES.length) {
       this.summary.replaceChildren();
-      this.progress(n, CASES.length + 1, `${n} of ${CASES.length} cards revealed.`);
+      const left = CASES.map((_, i) => i).filter(i => !this.answers[i].revealed).map(i => `Card ${i + 1}`);
+      const todo = this.guess == null ? ['make the in-flight guess'] : [];
+      todo.push(`call and reveal ${left.join(', ')}`, 'write the note to the student');
+      this.progress(n, CASES.length + 1, `${todo.join('; ')}.`);
       return;
     }
+    const off = Math.abs(this.guess - FLIGHT_COUNT);
+    const guessLine = `You guessed ${this.guess} of 6 readable in flight; actual ${FLIGHT_COUNT}${off ? `, off by ${off}` : ', spot on'}.`;
     const total = CASES.reduce((s, _, i) => s + this.score(i), 0);
     const others = c => c.later.filter(r => r !== 'you').map(r => READERS.find(x => x[0] === r)[1]).join(', ') || 'only you';
     this.summary.replaceChildren(
@@ -316,9 +328,9 @@ class RetentionB extends Explorable {
         h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Setup'), h('th', { scope: 'col' }, 'Readable 30 days later by'), h('th', { scope: 'col' }, 'Readable in flight by others?'))),
         h('tbody', {}, CASES.map(c => h('tr', {},
           h('th', { scope: 'row' }, c.title), h('td', { class: c.later.length > 1 ? 'yes' : 'no' }, others(c)), h('td', { class: c.flight ? 'yes' : 'no' }, c.flight ? 'yes' : 'no')))))),
-      h('p', { class: 'debrief' }, 'Look at the last three rows: identical 30 days later. What separates them is who could have chosen to look while it passed through.'));
-    if (!this.told) { this.progress(CASES.length, CASES.length + 1, 'All cards revealed: decide what to do and write the note to the student.'); return; }
-    this.complete('Retention is about later and access is about now: in these six setups, ZDR empties the provider\'s part of the 30-day column but not the in-flight one, only Sealed and your own laptop also empty the in-flight one (as far as the hardware and attestation hold), any app that keeps history holds a readable copy regardless, and none of them decides whether the essay was yours to send.');
+      h('p', { class: 'debrief' }, `${guessLine} Look at the last three rows: identical 30 days later. What separates them is who could have chosen to look while it passed through.`));
+    if (!this.told) { this.progress(CASES.length, CASES.length + 1, 'write the note to the student: choose what you will do, fill the blanks, then press Send note.'); return; }
+    this.complete(guessLine + ' Retention is about later and access is about now: in these six setups, ZDR empties the provider\'s part of the 30-day column but not the in-flight one, only Sealed and your own laptop also empty the in-flight one (as far as the hardware and attestation hold), any app that keeps history holds a readable copy regardless, and none of them decides whether the essay was yours to send.');
   }
 }
 

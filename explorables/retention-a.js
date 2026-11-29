@@ -26,6 +26,7 @@ const BADGE = {
   yours: 'your copy', keeps: 'keeps content', maybe: 'may keep, by terms', sees: 'reads in flight', meta: 'metadata only',
   cipher: 'ciphertext only', enclave: 'sealed enclave', none: 'nothing',
 };
+const PAST = { sees: 'read in flight, now gone', cipher: 'carried ciphertext, now gone', enclave: 'sealed enclave, now gone' };
 
 // Each hop: s (state), keep (days a readable copy lasts), text (what happens there).
 function path(setting, history) {
@@ -105,7 +106,7 @@ class RetentionA extends Explorable {
       { label: 'Yes: it still passes through their systems readably', correct: true,
         feedback: 'ZDR is about what is kept, not what is seen. Only zero operator access (ZOA) designs remove the operator\'s means to read content in flight.' },
     ],
-    after: 'Follow one message through six hops. Make one estimate, read every hop, read the hops marked "changed" under ZDR and ZOA, scrub time forward, flip the client\'s history, then write the notice.',
+    after: 'Follow one message through six hops: make the estimate; read all six hops, including the ones marked "changed" while ZDR and then ZOA is selected; scrub time to a week or later; flip the client history switch; then publish an honest privacy notice.',
   };
 
   static css = `
@@ -121,6 +122,7 @@ class RetentionA extends Explorable {
     .hop[data-s=keeps] .badge { color: var(--lit-bad); font-weight: 600; }
     .hop[data-s=sees] .badge, .hop[data-s=maybe] .badge { color: var(--lit-argue); }
     .hop[data-s=meta] .badge, .hop[data-s=cipher] .badge, .hop[data-s=enclave] .badge, .hop[data-s=none] .badge { color: var(--lit-good); }
+    .hop.past { opacity: 0.6; }
     .hop.hot { background: var(--lit-argue-tint); border-color: var(--lit-argue); }
     .hop[aria-pressed=true] { outline: 2px solid var(--lit-work); outline-offset: 1px; }
     .hop .seen { position: absolute; top: 0.3rem; right: 0.4rem; font-size: 0.7rem; color: var(--lit-muted); }
@@ -145,7 +147,6 @@ class RetentionA extends Explorable {
     this.sel = null;
     this.read = new Set();
     this.readChanged = new Set();
-    this.seenSettings = new Set(['ordinary']);
     this.movedTime = false;
     this.flippedHistory = false;
     this.guess = null;
@@ -217,7 +218,7 @@ class RetentionA extends Explorable {
       h('div', { class: 'row', style: { marginTop: '0.4rem' } }, btn), msg);
   }
 
-  setSetting(id) { this.setting = id; this.seenSettings.add(id); this.update(); }
+  setSetting(id) { this.setting = id; this.update(); }
   pick(id) {
     this.sel = id; this.read.add(id);
     if (CHANGED[this.setting]?.includes(id)) this.readChanged.add(`${this.setting}:${id}`);
@@ -241,7 +242,10 @@ class RetentionA extends Explorable {
       b.dataset.s = hop.s;
       b.classList.toggle('hot', isHot);
       b.setAttribute('aria-pressed', String(this.sel === id));
-      b.querySelector('.badge').textContent = BADGE[hop.s] + (isHot ? ', readable now' : '');
+      // Once the answer is done, in-flight hops hold nothing: say so rather than keep their live label.
+      const past = days > 0 && PAST[hop.s];
+      b.classList.toggle('past', !!past);
+      b.querySelector('.badge').textContent = past || BADGE[hop.s] + (isHot ? ', readable now' : '');
       b.querySelector('.seen').textContent = changed && !this.readChanged.has(`${this.setting}:${id}`) ? 'changed'
         : this.read.has(id) ? 'read' : '';
     });
@@ -262,24 +266,29 @@ class RetentionA extends Explorable {
       h('p', {}, SETTINGS.find(s => s[0] === this.setting)[2]),
       this.setting !== 'ordinary' && this.history ? h('p', { class: 'muted' }, 'Except the client\'s saved history, which sits outside the provider\'s promise.') : '');
 
-    const done = this.read.size + this.seenSettings.size + this.readChanged.size + (this.movedTime ? 1 : 0) + (this.flippedHistory ? 1 : 0)
+    // Reading the changed hops under ZDR and ZOA implies trying every setting, so settings are not a separate goal.
+    const done = this.read.size + this.readChanged.size + (this.movedTime ? 1 : 0) + (this.flippedHistory ? 1 : 0)
       + (this.guess == null ? 0 : 1) + (this.noticeOk ? 1 : 0);
-    const total = HOPS.length + SETTINGS.length + CHANGED_TOTAL + 4;
+    const total = HOPS.length + CHANGED_TOTAL + 4;
+    const hopName = id => HOPS.find(([x]) => x === id)[1];
     const todo = [];
     if (this.guess == null) todo.push('make the estimate');
-    if (this.read.size < HOPS.length) todo.push(`read ${HOPS.length - this.read.size} more hop${HOPS.length - this.read.size > 1 ? 's' : ''}`);
-    if (this.seenSettings.size < 3) todo.push('try every setting');
+    const pendingChanged = new Set();
     for (const [s, ids] of Object.entries(CHANGED)) {
-      const left = ids.filter(id => !this.readChanged.has(`${s}:${id}`)).length;
-      if (left) todo.push(`under ${SETTINGS.find(x => x[0] === s)[1]}, read ${left} hop${left > 1 ? 's' : ''} marked "changed"`);
+      const left = ids.filter(id => !this.readChanged.has(`${s}:${id}`));
+      left.forEach(id => pendingChanged.add(id));
+      if (left.length) todo.push(`under ${SETTINGS.find(x => x[0] === s)[1]}, read ${left.map(hopName).join(' and ')}`);
     }
-    if (!this.movedTime) todo.push('scrub to a week or later');
-    if (!this.flippedHistory) todo.push('flip client history');
-    if (!this.noticeOk) todo.push('write the notice');
+    // Hops not yet read and not already named above under a setting.
+    const unread = HOPS.filter(([id]) => !this.read.has(id) && !pendingChanged.has(id)).map(([, name]) => name);
+    if (unread.length) todo.push(`read ${unread.join(', ')} (any setting)`);
+    if (!this.movedTime) todo.push('scrub time to a week or later');
+    if (!this.flippedHistory) todo.push('flip the client history switch');
+    if (!this.noticeOk) todo.push('publish an honest notice');
     if (done >= total) {
       this.complete('In this model, ZDR empties the stored content copies (not the metadata) but not the in-flight ones; the attested enclave removes the operator\'s means to read in flight, as far as the hardware and the approved code hold; possible training depends on terms; and a client that saves unencrypted history keeps a readable copy outside both.');
     } else {
-      this.progress(done, total, `${done} of ${total}: ${todo.join(', ')}.`);
+      this.progress(done, total, `${todo.join('; ')}.`);
     }
   }
 }

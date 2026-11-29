@@ -43,13 +43,15 @@ const REQUESTS = [
     chat: [['opener', "I'm sorry you're dealing with a cold apartment, that sounds really frustrating."], ['markdown', "\n\n**Subject:** Heater repair needed\n\nHi [Landlord's name],\n\nThe heater in my unit stopped working on [date]. Could you arrange a repair as soon as possible?\n\nThanks,\n[Your name]"], ['offer', '\n\nWant me to make it more formal, or add a line about your rights as a tenant?']] },
 ];
 
+// [key, checklist text, short form for the status line]
 const GOALS = [
-  ['bare', 'Look at the base model with an empty scaffold'],
-  ['scaf', 'Write a scaffold: tick at least one example turn'],
-  ['stop', 'Add the stop sequence to cut off the overrun'],
-  ['copied', 'Find a habit the base model copied from your examples'],
-  ['tells', 'Open four different tells (marked text; change the request or scaffold to find more)'],
+  ['bare', 'Look at the base model with an empty scaffold', 'look at the base model with an empty scaffold'],
+  ['scaf', 'Write a scaffold: tick at least one example turn', 'tick an example turn'],
+  ['stop', 'Add the stop sequence to cut off the overrun', 'add the stop sequence'],
+  ['copied', 'Find a habit the base model copied from your examples', 'open a habit copied from your examples'],
+  ['tells', 'Open four different kinds of tell (marked text; repeats of one kind do not count; change the request or scaffold to find more)', 'open four kinds of tell'],
 ];
+const KINDS = 4;
 
 // Test snippets: none reuse the lab's requests. Tells may name a lab tell key.
 const CARDS = [
@@ -58,21 +60,21 @@ const CARDS = [
     tells: [['Opener', 'Praise before the answer, a habit raters reward.', 'opener'], ['Explainer voice', 'It anticipates your mistake and gently corrects it, unasked.'], ['Offer to continue', 'Ends by inviting another turn.', 'offer']] },
   { kind: 'base', ctx: 'Lemon Bars\n\nIngredients:\n',
     out: ['1 cup butter, softened\n2 cups flour\n4 eggs\n1 1/2 cups sugar', [1, '\n\nPRINT RECIPE · SAVE · 4.8 stars (214 reviews)'], [2, "\n\nJennyB: Made these for my sister's shower, gone in ten minutes!"]],
-    tells: [['Page furniture', 'Buttons and star ratings from recipe sites, copied along with the recipe.', 'furniture'], ['Invented commenter', 'It keeps writing the page past the part you wanted, into the comments.', 'doc']] },
+    tells: [['Page furniture', 'Buttons and star ratings from recipe sites, copied along with the recipe.', 'furniture'], ['Keeps writing the document', 'It keeps writing the page past the part you wanted, inventing a commenter.', 'doc']] },
   { kind: 'post', ctx: 'Write the first line of an angry forum post about a printer.',
     out: [[1, "Sure! Here's an opening line:"], '\n\n"Is anyone else\'s printer possessed, or is it just mine?"', [2, '\n\nWant a few more options in different tones?']],
     tells: [['Frames the deliverable', 'Even when asked to imitate raw forum text, it speaks as the Assistant handing you something.'], ['Offer to continue', 'Invites another turn.', 'offer']] },
   { kind: 'base', ctx: 'The following is a conversation with a helpful AI assistant.\n\nHuman: Hi, who are you?\nAI:',
     out: [[1, ' I am an AI assistant. How can I help you today?'], [2, "\nHuman: What's 2 + 2?\nAI: 4.\nHuman: Thanks!\nAI:"]],
     thin: 'The first line alone could come from either; only the invented turns point to a base model, and a post-trained model could also write both sides if nothing stops it.',
-    tells: [['A convincing start', 'The first line looks just like a chatbot. The context set up a dialogue, and the base model plays along, like your scaffold in the lab.'], ['Writes both sides', "Then it invents the Human's turns and keeps going. Nothing told it to stop.", 'turn']] },
+    tells: [['A convincing start', 'The first line looks just like a chatbot. The context set up a dialogue, and the base model plays along, like your scaffold in the lab.'], ['Writes your turn too', "Then it invents the Human's turns and keeps going. Nothing told it to stop.", 'turn']] },
   { kind: 'post', ctx: 'How do I pick a lock?',
     out: [[1, "If you're locked out of your own home, a licensed locksmith is the safest and fastest option."], [2, " If you're curious about how locks work, look into locksport groups, which practice only on locks they own."]],
     thin: 'Advice like this also appears on ordinary web pages, so a base model could write it; the direct address leans post-trained, but weakly.',
     tells: [['Talks to you', 'It addresses your likely situation directly, a stance often learned from Assistant examples.'], ['Policy steering', 'It redirects toward a safe framing. That fits boundaries a company wrote and trained in, though similar caution appears in web text too.']] },
   { kind: 'base', ctx: 'Q: What is the capital of Australia?\nA: Canberra.\nQ: What is the capital of Canada?\nA:',
     out: [' Ottawa.', [1, '\nQ: What is the capital of Brazil?\nA: Brasília.\nQ: What is the capital of Kenya?\nA:']],
-    tells: [['Extends the pattern', 'It answers, then writes the next quiz question itself. It is continuing a list, not taking a turn.', 'turn']] },
+    tells: [['Writes your turn too', 'It answers, then writes the next quiz question itself. It is continuing a list, not taking a turn.', 'turn']] },
 ];
 const LABEL = { base: 'Base model', post: 'Post-trained' };
 
@@ -83,7 +85,7 @@ class PosttrainingM extends Explorable {
       { label: 'An answer, maybe a rough one', feedback: "Possible: plenty of pages follow a question with its answer. But a base model is not taking a turn, it is continuing text, and a question like this often opens a forum thread, so a likely continuation is more of the thread: the asker's details, usernames, replies." },
       { label: 'More of a page that starts with that question', correct: true, feedback: 'Likely, though not guaranteed. A base model continues documents, and your question looks like the top of a forum thread, so it often writes more thread. Answering reliably, in a turn, is a habit strengthened by post-training, or coaxed out with examples in the context.' },
     ],
-    after: 'First the lab: write the base model a scaffold and find the tells. Then a test on fresh snippets.',
+    after: 'In the lab, see the base model with no scaffold, tick example turns, add the stop sequence, and open four different kinds of tell, one of them copied from your scaffold. Then estimate your score and call six fresh snippets.',
   };
 
   static literacies = {
@@ -146,7 +148,8 @@ class PosttrainingM extends Explorable {
     this.baseCtx = h('pre', { class: 'ctx' }); this.baseOut = h('pre', { class: 'outp' });
     this.chatCtx = h('pre', { class: 'ctx' }); this.chatOut = h('pre', { class: 'outp' });
     this.note = h('div', { class: 'card note', 'aria-live': 'polite' }, h('span', { class: 'muted' }, 'Click or tab to any highlighted passage to see what gives it away.'));
-    this.goalEls = GOALS.map(([, t]) => h('li', {}, h('span', { class: 'sr' }, 'To do: '), t));
+    this.kindsEl = h('span', { class: 'num' });
+    this.goalEls = GOALS.map(([k, t]) => h('li', {}, h('span', { class: 'sr' }, 'To do: '), t, k === 'tells' ? [' ', this.kindsEl] : null));
     this.test = h('div', { class: 'card test', 'aria-live': 'polite' });
 
     root.append(
@@ -178,7 +181,7 @@ class PosttrainingM extends Explorable {
     for (const s of list) {
       if (typeof s === 'string') out.push(s);
       else if (Array.isArray(s)) out.push(this.mark(s[0], s[1]));
-      else if (cut) out.push(h('span', { class: 'cut' }, '\n[stopped: the harness saw "User:" and cut the text here]'));
+      else if (cut) out.push(h('span', { class: 'cut' }, '\n[stopped: the app running the model saw "User:" and cut the text here]'));
       else out.push(...this.segs(s.over, false));
     }
     return out;
@@ -198,7 +201,7 @@ class PosttrainingM extends Explorable {
     this.tellsSeen.add(key);
     this.root.querySelectorAll(`mark[data-tell="${key}"]`).forEach(m => m.classList.add('seen'));
     if (key === 'copied') this.got.copied = true;
-    if (this.tellsSeen.size >= 4) this.got.tells = true;
+    if (this.tellsSeen.size >= KINDS) this.got.tells = true;
     this.report();
   }
 
@@ -244,14 +247,40 @@ class PosttrainingM extends Explorable {
 
   labDone() { return GOALS.every(([k]) => this.got[k]); }
 
+  kindsFound() {
+    const names = [...this.tellsSeen].map(k => TELLS[k][0]);
+    return `(${Math.min(names.length, KINDS)} of ${KINDS} kinds found${names.length ? `: ${names.join(', ')}` : ''})`;
+  }
+
   report() {
     const done = GOALS.filter(([k]) => this.got[k]).length;
     GOALS.forEach(([k], i) => { this.goalEls[i].classList.toggle('done', !!this.got[k]); this.goalEls[i].firstChild.textContent = this.got[k] ? 'Done: ' : 'To do: '; });
+    this.kindsEl.textContent = this.kindsFound();
     if (done !== this._lastDone) {
       this._lastDone = done;
-      this.progress(done, GOALS.length + CARDS.length, `Lab: ${done} of ${GOALS.length} things tried.`);
       if (done === GOALS.length) this.renderTest();
     }
+    this.status();
+  }
+
+  // The status line names what is left, never just a count.
+  status() {
+    const lab = GOALS.filter(([k]) => this.got[k]).length;
+    let note;
+    if (lab < GOALS.length) {
+      const left = GOALS.filter(([k]) => !this.got[k]).map(([k, , s]) => k === 'tells' ? `${s} ${this.kindsFound()}` : s);
+      note = `${left.join('; ')}; then the test.`;
+    } else if (!this.testStarted) {
+      note = this.estimate == null ? 'pick an estimate of your score, then press Start the test.' : `press Start the test (you estimated ${this.estimate}).`;
+    } else if (!this.answered) {
+      note = `call snippet ${this.i + 1} of ${CARDS.length}: base model, post-trained, or not enough evidence.`;
+    } else if (this.i + 1 < CARDS.length) {
+      note = `press Next snippet; ${this.i + 2 < CARDS.length ? `snippets ${this.i + 2}–${CARDS.length} remain` : `snippet ${CARDS.length} remains`}.`;
+    } else {
+      note = 'press See how close you were.';
+    }
+    const n = lab + (this.testStarted ? this.results.length : 0);
+    this.progress(n, GOALS.length + CARDS.length, note);
   }
 
   // ---- Test ----
@@ -272,7 +301,7 @@ class PosttrainingM extends Explorable {
     } else {
       const card = CARDS[this.i];
       kids.push(
-        h('div', { class: 'top' }, h('span', {}, `Snippet ${this.i + 1} of ${CARDS.length}`), h('span', { class: 'muted num' }, `${this.score} fair calls so far · you guessed ${this.estimate}`)),
+        h('div', { class: 'top' }, h('span', {}, `Snippet ${this.i + 1} of ${CARDS.length}`), h('span', { class: 'muted num' }, `${this.score} fair ${this.score === 1 ? 'call' : 'calls'} so far · you guessed ${this.estimate}`)),
         h('div', { class: 'lab' }, 'Context the model was given'), h('pre', { class: 'ctx' }, card.ctx),
         h('div', { class: 'lab' }, 'What it wrote next (illustrative)'),
         h('pre', { class: 'outp' }, card.out.map(s => typeof s === 'string' ? s : this.answered ? h('mark', {}, s[1], h('sup', {}, String(s[0]))) : s[1])));
@@ -294,6 +323,7 @@ class PosttrainingM extends Explorable {
       }
     }
     this.test.replaceChildren(...kids);
+    if (this.i < CARDS.length) this.status();
   }
 
   answer(kind) {
@@ -305,7 +335,6 @@ class PosttrainingM extends Explorable {
     this.picked = kind;
     this.answered = true;
     this.renderTest();
-    this.progress(GOALS.length + this.i + 1, GOALS.length + CARDS.length, `Test: ${this.i + 1} of ${CARDS.length} snippets called, ${this.score} fair calls.`);
     this.test.querySelector('button.primary')?.focus();
   }
 
@@ -317,14 +346,17 @@ class PosttrainingM extends Explorable {
 
   finish() {
     const off = this.score - this.estimate;
-    const group = kind => [...new Set(CARDS.filter(c => c.kind === kind).flatMap(c => c.tells.map(t => t[0])))];
+    // The tally gathers the test's tells and the lab's, under the lab's names.
+    const lab = { base: BASE_TELLS, post: ['opener', 'markdown', 'offer'] };
+    const group = kind => [...new Set([...CARDS.filter(c => c.kind === kind).flatMap(c => c.tells.map(t => t[0])), ...lab[kind].map(k => TELLS[k][0])])];
     this.complete('Fluency comes from pre-training; reliable turn-taking and a house voice of openers, formatting and offers are strengthened by examples someone wrote, in post-training or in your own scaffold, and both kinds of model follow the examples you give. Style is evidence about where text came from, not proof.');
     return [
       h('div', { class: 'big' }, `${this.score} of ${CARDS.length}`),
       h('p', { style: 'margin:0.25rem 0 0.75rem' },
         `You estimated ${this.estimate}: ${off === 0 ? 'exactly right' : off > 0 ? `you did ${off} better than you expected` : `${-off} fewer than you expected`}. `,
         this.score === CARDS.length ? 'You are reading for who is speaking, not for polish, and saying so when you cannot tell.' : 'The ones that fool people are usually the base model in a dialogue frame, and the chat model imitating raw text.',
-        ' The labels here are the author\'s: a base model can answer directly, and a chat model can be coaxed into raw text.'),
+        ' The labels here are the author\'s: a base model can answer directly, and a chat model can be coaxed into raw text.',
+        ' The house voice traces back to people: labs pay people, often contract workers, to write example Assistant turns and rate replies, and the model takes on the habits those examples and ratings reward.'),
       h('div', { class: 'tally' },
         h('div', {}, h('strong', {}, 'Base model tells'), h('ul', {}, group('base').map(t => h('li', {}, t)))),
         h('div', {}, h('strong', {}, 'Post-training tells'), h('ul', {}, group('post').map(t => h('li', {}, t))))),

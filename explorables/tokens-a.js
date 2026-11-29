@@ -39,9 +39,18 @@ const LANG_OPTS = [
 function spoken(text) {
   return text.replace(/ /g, 'space ').trim();
 }
-function chip(text, id) {
-  return h('span', { class: id == null ? 'tok letter' : 'tok' }, h('span', {}, spaced(text)), h('span', { class: 'id' }, id == null ? 'letter' : String(id)));
+// Fallback id for a single character, in the style of GPT-2's byte tokens:
+// printable bytes in order from 0, with a lone space at 220. Illustrative.
+function letterId(c) {
+  const b = c.charCodeAt(0);
+  return c === ' ' ? 220 : b <= 126 ? b - 33 : b - 174 + 106;
 }
+function chip(text, id) {
+  const letter = id == null;
+  return h('span', { class: letter ? 'tok letter' : 'tok' }, h('span', {}, spaced(text)), h('span', { class: 'id' }, String(letter ? letterId(text) : id)));
+}
+// Illustrative input price, for tying a count to a bill.
+const RATE = 3; // dollars per million input tokens
 
 class TokensA extends Explorable {
   static prediction = {
@@ -52,7 +61,7 @@ class TokensA extends Explorable {
       { label: 'Most spaces ride along at the front of the next word', correct: true,
         feedback: 'Many vocabularies store common words with their leading space attached, so " cat" is one token. That is why "cat" and " cat" can have different ids. Other tokenizers mark spaces differently: a common design, not a law.' },
     ],
-    after: 'Guess the shortest build first, then rebuild the sentence from the chips. Dots mark spaces. Try more than one way.',
+    after: 'Guess the fewest tokens, then rebuild the sentence from the chips twice: once in the fewest tokens and once a longer way (dots mark spaces). Then estimate how many tokens the same sentence takes in German.',
   };
 
   static literacies = {
@@ -107,6 +116,7 @@ class TokensA extends Explorable {
       this.guess = n;
       this.guessBtns.forEach(b => { b.disabled = true; b.setAttribute('aria-pressed', String(b === this.guessBtns[n - 5])); });
       this.guessNote.textContent = `Your guess: ${n} tokens. Now build.`;
+      this.lockNote.hidden = true;
       this.update(); this.paletteBtns[0].focus();
     } }, String(n)));
 
@@ -122,6 +132,7 @@ class TokensA extends Explorable {
         this.guessNote),
       h('div', {},
         h('div', { class: 'label' }, 'Vocabulary (click to add)'),
+        this.lockNote = h('div', { class: 'muted', style: { fontSize: '0.85rem', marginBottom: '0.3rem' } }, 'Pick an estimate above to unlock the chips.'),
         h('div', { class: 'palette' }, this.paletteBtns)),
       h('div', { class: 'card' },
         h('div', { class: 'label' }, 'Your build'),
@@ -160,10 +171,13 @@ class TokensA extends Explorable {
       const isNew = !this.builds.has(key);
       this.builds.set(key, toks.length);
       const best = toks.length === MIN;
+      const extra = toks.length - MIN, extraS = `${extra} more token${extra === 1 ? '' : 's'}`;
+      const hasMin = [...this.builds.values()].includes(MIN);
       this.verdict.replaceChildren(h('span', { class: 'ok' }, `Matches in ${toks.length} tokens. `),
         best ? 'That is the fewest this toy vocabulary allows: one token per word, plus the period. ' +
                 (this.guess === MIN ? `You guessed ${MIN} exactly.` : `You guessed ${this.guess}, ${Math.abs(this.guess - MIN)} ${this.guess > MIN ? 'too many' : 'too few'}.`)
-             : `Same text, but ${toks.length - MIN} more token${toks.length - MIN === 1 ? '' : 's'} than needed. Can you find a shorter build?`,
+             : hasMin ? `A longer build of the same text: ${extraS} than the fewest, same meaning.`
+             : `Same text, but ${extraS} than needed. Can you find a shorter build?`,
         isNew ? '' : ' (You found this build already.)');
     } else if (this.guess == null) {
       this.verdict.replaceChildren(h('span', { class: 'muted' }, 'Make your estimate to unlock the vocabulary.'));
@@ -187,15 +201,18 @@ class TokensA extends Explorable {
       : [h('li', { class: 'muted', style: { listStyle: 'none', marginLeft: '-1.2rem' } }, 'None yet. Find the shortest build and at least one longer one.')]));
     const n = entries.length;
     const hasMin = entries.some(([, c]) => c === MIN);
-    const done = (hasMin ? 1 : 0) + (entries.some(([, c]) => c > MIN) ? 1 : 0);
+    const hasLonger = entries.some(([, c]) => c > MIN);
+    const done = (hasMin ? 1 : 0) + (hasLonger ? 1 : 0);
     if (hasMin && n >= 2 && this.langGuess == null) {
       this.renderLang();
-      this.progress(2, 3, 'One more: the same sentence in another language, below.');
+      this.progress(2, 3, 'estimate the German sentence\'s token count, below.');
     } else if (hasMin && n >= 2) {
       this.complete(`Several token sequences spell the same sentence, and this toy vocabulary allows a fewest. A real tokenizer does not search for the shortest: it applies its own fixed rules, and a different vocabulary, or the same meaning in another language, would be cut into a different count. Whoever builds the vocabulary shapes those counts, and the model only ever sees the numbers.`);
     } else {
-      this.progress(done, 2, n ? `${n} matching build${n === 1 ? '' : 's'} found. ${hasMin ? 'Now find a longer one that reads the same.' : `Fewest so far: ${entries[0][1]} tokens.`}`
-        : 'Rebuild the target sentence.');
+      this.progress(done, 2, this.guess == null ? 'pick an estimate of the fewest tokens; rebuild the sentence in the fewest tokens; rebuild it a longer way.'
+        : !n ? 'rebuild the sentence in the fewest tokens; rebuild it a longer way.'
+        : hasMin ? 'rebuild the sentence a longer way that reads the same (try splitting a word).'
+        : `rebuild the sentence in fewer tokens (your shortest so far is ${entries[0][1]}).`);
     }
   }
 
@@ -211,11 +228,16 @@ class TokensA extends Explorable {
       h('div', { class: 'target' }, spaced(OTHER)),
       h('div', {}, `This vocabulary was built for English: it has no German words, so it falls back to single letters. You needed ${MIN} tokens for the English. How many will the German take?`),
       h('div', { class: 'guess', role: 'group', 'aria-label': 'Your estimate for the German sentence' }, opts),
+      h('div', { class: 'muted', style: { fontSize: '0.85rem', marginTop: '0.3rem' } },
+        this.langGuess == null ? 'One pick: it locks once the count is shown.' : 'Your pick is locked.'),
       this.langGuess == null ? null : h('div', { 'aria-live': 'polite' },
         h('div', { class: 'built' }, toks.map(([t, id]) => chip(t, id))),
+        h('div', { class: 'muted', style: { fontSize: '0.85rem', marginTop: '0.3rem' } }, 'Dashed chips are single letters: each is still a numbered token, and the model sees only the numbers.'),
         h('p', { style: { margin: '0.5rem 0 0' } },
           h('span', { class: LANG_OPTS[this.langGuess][1] ? 'ok' : 'bad' }, `${toks.length} tokens, ${(toks.length / MIN).toFixed(1)} times the English. `),
-          'Real tokenizers saw some German in training and do far better than this toy; for languages with little training text, gaps of several times remain. Same meaning, different count: the vocabulary decides how many pieces each language becomes.')),
+          'Real tokenizers saw some German in training and do far better than this toy; for languages with little training text, gaps of several times remain. Same meaning, different count: the vocabulary decides how many pieces each language becomes.'),
+        h('p', { style: { margin: '0.5rem 0 0' } },
+          `At one fixed per-token price, the bill follows the count: at an illustrative $${RATE} per million tokens, a million of these sentences would cost $${MIN * RATE} in English and $${toks.length * RATE} in German.`)),
     ].filter(Boolean));
     if (first) opts[0].focus();
   }

@@ -102,7 +102,7 @@ class AgentsA extends Explorable {
       { label: 'Many times more than the reply', correct: true,
         feedback: 'Right. Hidden reasoning, tool calls and tool results all enter the context, and every new model call reads that context from the top. The reply is a small tip on a large pile.' },
     ],
-    after: 'Estimate one number, then flip the two switches and compare all four combinations. Open the hidden blocks to read them.',
+    after: 'Estimate the time with both switches on, then try all four switch combinations, open at least one reasoning block, one tool call and one tool result, write the booking search yourself, and choose a setting for this request.',
   };
 
   static literacies = {
@@ -133,6 +133,11 @@ class AgentsA extends Explorable {
     .blk.think { border-color: var(--lit-teach); } .blk.call { border-color: var(--lit-argue); }
     .blk.result { border-color: var(--lit-muted); } .blk.reply { border-color: var(--lit-work); background: var(--lit-work-tint); }
     .blk > button, .blk > .hd { width: 100%; text-align: left; border: 0; background: none; display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.35rem 0.75rem; }
+    .blk > button { cursor: pointer; }
+    .blk > button:hover .tw { color: var(--lit-work); }
+    .blk .tw { display: inline-block; width: 1rem; color: var(--lit-muted); transition: transform 0.15s; }
+    .blk > button[aria-expanded=true] .tw { transform: rotate(90deg); }
+    .blk .open-hint { font-size: 0.78rem; color: var(--lit-work); margin-left: 0.4rem; }
     .blk .who { font-size: 0.78rem; color: var(--lit-muted); }
     .blk pre { margin: 0; padding: 0 0.75rem 0.6rem; white-space: pre-wrap; font: 0.85rem/1.45 var(--lit-font-mono); }
     .blk.reply p { margin: 0; padding: 0 0.75rem 0.6rem; }
@@ -143,6 +148,7 @@ class AgentsA extends Explorable {
     .compose select { font-family: var(--lit-font-mono); padding: 0.15rem 0.25rem; border: 1px solid var(--lit-border); border-radius: var(--lit-radius); background: var(--lit-surface); }
     .met { color: var(--lit-good); } .missed { color: var(--lit-bad); } .skip { color: var(--lit-muted); }
     .choose .opts { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.4rem; }
+    .choose .opts button.chosen { opacity: 1; background: var(--lit-work-tint); border: 2px solid var(--lit-work); font-weight: 650; }
   `;
 
   mount(root) {
@@ -187,7 +193,7 @@ class AgentsA extends Explorable {
       if (ok.every(Boolean)) {
         this.callOk = true; [day, start, seats, send].forEach(x => { x.disabled = true; });
         callFb.replaceChildren(h('strong', { class: 'met' }, 'That is the call the model writes. '),
-          'A tool call is only text like this; the app reads it and runs the search. Turn tools on and open a tool call block to compare.');
+          'A tool call is only text like this; the app (the software running the model) reads it and runs the search. Turn tools on and open a tool call block to compare.');
         this.report();
       } else callFb.replaceChildren(h('strong', { class: 'missed' }, 'Not yet. '),
         !ok[0] || !ok[1] ? 'Check the day and time in the request. ' : '',
@@ -237,10 +243,12 @@ class AgentsA extends Explorable {
         h('div', { class: 'hd' }, h('span', {}, h('strong', {}, 'Reply'), ' ', h('span', { class: 'who' }, KINDS.reply.who)), h('span', { class: 'num' }, `${b.tokens} tok`)),
         h('p', {}, b.text));
       const body = h('pre', { hidden: true }, b.text);
+      const hint = h('span', { class: 'open-hint' }, 'show');
       const btn = h('button', { type: 'button', 'aria-expanded': 'false', onclick: () => {
         const open = body.hidden; body.hidden = !open; btn.setAttribute('aria-expanded', String(open));
+        hint.textContent = open ? 'hide' : 'show';
         if (open) { this.opened.add(b.kind); this.report(); }
-      } }, h('span', {}, h('strong', {}, KINDS[b.kind].label), ' ', h('span', { class: 'who' }, KINDS[b.kind].who)), h('span', { class: 'num' }, `${b.tokens} tok`));
+      } }, h('span', {}, h('span', { class: 'tw', 'aria-hidden': 'true' }, '▸'), h('strong', {}, KINDS[b.kind].label), ' ', h('span', { class: 'who' }, KINDS[b.kind].who), hint), h('span', { class: 'num' }, `${b.tokens} tok`));
       return h('div', { class: `blk ${b.kind}` }, btn, body);
     }));
     this.checks.replaceChildren(...CHECKS.map((c, i) => h('li', {},
@@ -261,12 +269,20 @@ class AgentsA extends Explorable {
       fb.replaceChildren(h('strong', { class: c.ok ? 'met' : 'missed' }, `${NAME[k]}: `), c.why);
       if (!c.ok) { e.currentTarget.disabled = true; this.rejected = true; this.report(); return; }
       this.chose = k; opts.querySelectorAll('button').forEach(b => { b.disabled = true; });
-      this.report();
+      e.currentTarget.classList.add('chosen'); e.currentTarget.setAttribute('aria-pressed', 'true');
+      // Show the chosen setting above, so the timeline and quality card match it.
+      this.reasoning = k[0] === '1'; this.tools = k[1] === '1';
+      [this.reasoning, this.tools].forEach((on, i) => {
+        this.toggles[i].setAttribute('aria-pressed', String(on));
+        this.toggles[i].textContent = `${i ? 'Tools' : 'Reasoning'}: ${on ? 'on' : 'off'}`;
+      });
+      fb.append(h('div', { class: 'muted', style: { fontSize: '0.85rem', marginTop: '0.3rem' } }, 'The switches, timeline and quality card above now show this setting.'));
+      this.update();
     } }, NAME[k])));
     this.chooseBtns = opts;
     return h('div', { class: 'card choose', style: { marginTop: '0.75rem' } },
       h('strong', {}, 'Which setting would you use for this request?'),
-      h('div', { class: 'muted', style: { fontSize: '0.85rem' } }, 'Unlocks once you have tried all four switch combinations above. More than one answer is reasonable.'),
+      h('div', { class: 'muted', style: { fontSize: '0.85rem' } }, 'Unlocks once you have tried all four switch combinations above. Two of the four hold up for this request; find one.'),
       opts, fb);
   }
 
@@ -277,15 +293,18 @@ class AgentsA extends Explorable {
     }
     const done = this.tried.size + kinds + this.guessShown + this.callOk + (this.chose != null);
     if (done >= 10) {
-      this.complete(`A one-paragraph reply can rest on several model calls, hidden reasoning and tool results, so the model processes far more than you read. Here reasoning alone gave an honest partial answer and reasoning plus tools a complete one at about ${Math.round(SIMS['11'].ms / SIMS['10'].ms)} times the time; you chose ${NAME[this.chose].toLowerCase()}, and with tools on, what the model may do in the booking system is the next question.`);
+      this.complete(`A one-paragraph reply can rest on several model calls, hidden reasoning and tool results, so the model processes far more than you read. Here reasoning alone gave an honest partial answer and reasoning plus tools a complete one, at about ${Math.round(SIMS['11'].ms / SIMS['10'].ms)} times the time of reasoning alone (${Math.round(SIMS['11'].ms / SIMS['00'].ms)} times the plain reply with both switches off); you chose ${NAME[this.chose].toLowerCase()}, and with tools on, what the model may do in the booking system is the next question.`);
       return;
     }
     const need = [];
     if (this.guess == null) need.push('make your estimate');
     else if (!this.guessShown) need.push('switch both on to check your estimate');
     if (!this.callOk) need.push('write the tool call');
-    if (this.tried.size < 4) need.push(`switch combinations tried: ${this.tried.size} of 4 (not yet: ${Object.keys(NAME).filter(k => !this.tried.has(k)).map(k => NAME[k].toLowerCase()).join(', ')})`);
-    if (kinds < 3) need.push(`open a reasoning block, a tool call and a tool result (${kinds} of 3)`);
+    if (this.tried.size < 4) need.push(`try ${Object.keys(NAME).filter(k => !this.tried.has(k)).map(k => NAME[k].toLowerCase()).join(', ')}`);
+    if (kinds < 3) {
+      const BLK = { think: 'a reasoning block (reasoning on)', call: 'a tool call block (tools on)', result: 'a tool result block (tools on)' };
+      need.push(`open ${['think', 'call', 'result'].filter(k => !this.opened.has(k)).map(k => BLK[k]).join(', ')} in the list of what was written`);
+    }
     if (this.chose == null) need.push(this.rejected ? 'choose another setting for this request: that one did not hold up' : 'choose a setting for this request');
     this.progress(done, 10, need.join('; ') + '.');
   }

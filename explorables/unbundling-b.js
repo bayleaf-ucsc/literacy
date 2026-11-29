@@ -94,11 +94,11 @@ class UnbundlingB extends Explorable {
     question: 'Now that the layers mix freely, five people bring five needs: privacy, no budget, no internet, local knowledge, hard reasoning. Will one well-chosen stack serve them all?',
     options: [
       { label: 'Yes: find the best stack and keep it', correct: false,
-        feedback: 'A small open-weight model on your laptop covers privacy, cost, offline use and even local notes. But it is the weakest choice for hard reasoning, and the big models cannot fly with you. Needs pull in different directions.' },
+        feedback: 'Mostly, but not all: one good stack can serve four of the five. A small open-weight model on your laptop covers privacy, cost, offline use and local notes, but it is the weakest choice for hard reasoning; a campus service with a big model handles the hard reasoning but cannot fly with you. Needs pull in different directions.' },
       { label: 'No: different needs call for different stacks', correct: true,
         feedback: 'One default can cover several needs, but here no single stack covers all five: being offline and needing a big model pull apart. Unbundling is what lets you keep a default and still have alternatives.' },
     ],
-    after: 'You staff the help desk. Estimate first, then build a stack that fully works for each person.',
+    after: 'You staff the help desk. Estimate the fewest stacks that could serve everyone, then hand each of the five people a stack that works for them with no catch.',
   };
 
   static literacies = {
@@ -149,6 +149,7 @@ class UnbundlingB extends Explorable {
       h('div', { class: 'row' }, this.handOver),
       this.out, this.summary);
     this.render();
+    this.status();
   }
 
   tryIt() {
@@ -161,10 +162,16 @@ class UnbundlingB extends Explorable {
     if (status === 'ok') this.solved.add(this.cur);
     this.render();
     if (this.solved.size === CASES.length) {
-      this.complete('In this scenario one default stack can serve most of these people but not all five; being able to swap a layer is what kept the rest from being stuck with one bundle.');
-    } else {
-      this.progress(this.solved.size, CASES.length, `${this.solved.size} of ${CASES.length} people helped.`);
-    }
+      const fewest = this.constructor.FEWEST;
+      this.complete(`You estimated ${this.guess}; the fewest is ${fewest}. A campus service with a big model is a sensible new default that serves four of these five, but it cannot fly; that default is a new bundle of sorts, and being able to swap a layer is what kept the researcher from being stuck with it.`);
+    } else this.status();
+  }
+
+  // Names who is still waiting, so the note never hides behind a count.
+  status() {
+    if (this.guess == null) return this.progress(0, CASES.length, 'pick an estimate to open the help desk; then help all five people.');
+    const left = CASES.filter((_, i) => !this.solved.has(i)).map(c => c.who.replace(/^A /, 'the '));
+    this.progress(this.solved.size, CASES.length, `hand a stack with no catch to ${left.join(', ')}.`);
   }
 
   // Fewest distinct stacks that fully work for everyone (2 under these rules).
@@ -178,7 +185,7 @@ class UnbundlingB extends Explorable {
       h('p', {}, h('strong', {}, 'Estimate: '), 'what is the fewest number of different stacks that could fully serve all five people?'),
       h('div', { class: 'row', role: 'group', 'aria-label': 'Your estimate' },
         ...[1, 2, 3, 4, 5].map(n => h('button', { type: 'button', 'aria-pressed': String(this.guess === n), disabled: locked,
-          onclick: () => { this.guess = n; this.render(); } }, String(n)))),
+          onclick: () => { this.guess = n; this.render(); this.status(); } }, String(n)))),
       done ? h('p', { style: { marginTop: '0.4rem' } },
         `You estimated ${this.guess}; the fewest is ${fewest}, and you handed out ${handed}. `,
         'Only your laptop works offline, and in this scenario it cannot run a large model, so the hard budget needs a second stack. Several of the others could share either one.')
@@ -196,7 +203,7 @@ class UnbundlingB extends Explorable {
     this.renderEstimate();
     this.renderQueue();
     this.renderSummary();
-    this.progress(this.solved.size, CASES.length, `${this.solved.size} of ${CASES.length} people helped.`);
+    this.status();
   }
 
   renderQueue() {
@@ -212,7 +219,9 @@ class UnbundlingB extends Explorable {
     const c = CASES[this.cur], s = this.stacks[this.cur];
     this.ask.replaceChildren(h('strong', {}, c.who), c.need);
     this.form.replaceChildren(...Object.entries(PARTS).map(([key, part]) =>
-      h('fieldset', {}, h('legend', {}, part.label),
+      h('fieldset', { disabled: this.guess == null }, h('legend', {}, part.label),
+        key === 'provider' ? h('p', { class: 'muted', style: { margin: '0 0 0.2rem', fontSize: '0.85rem' } },
+          'Zero retention: the provider processes the text and keeps no copy.') : null,
         ...Object.entries(part.items).map(([v, label]) => h('label', {},
           h('input', { type: 'radio', name: `${key}`, value: v, checked: s[key] === v,
             onchange: () => { s[key] = v; this.result = null; this.edited(); } }),

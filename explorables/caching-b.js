@@ -14,6 +14,8 @@ const PAIRS = [
   ['Your bookmark and margin notes', 'The cache'],
   ['Writing the day\'s paragraph', 'Output tokens'],
 ];
+// Token counts with thousands separators: 1500 -> "1,500".
+const num = x => Math.round(x).toLocaleString('en-US');
 const CHOICES = [...PAIRS.map(p => p[1])].sort();
 // Compact counts for the narrow receipt: 9,900 -> "9.9k".
 const k = x => x >= 1e6 ? `${(x / 1e6).toFixed(2)}M` : x >= 1e3 ? `${(x / 1e3).toFixed(1)}k` : String(x);
@@ -37,7 +39,7 @@ class CachingB extends Explorable {
       { label: 'Faster and faster: each day adds more to the gap than the day before', correct: true,
         feedback: 'Right. Each day\'s extra re-reading grows in a straight line (10, 20, 30, up to 70 pages on day 8), so the running total grows with the square of the number of days: 360 pages against 80 after eight days.' },
     ],
-    after: 'Play out the eight days, then carry the story over to an agent.',
+    after: `Play out all ${DAYS} days, match each part of the story to its agent version, then run the agent's session to turn ${AGENT.end}, guessing its cached share at turn ${AGENT.guessAt}.`,
   };
 
   static literacies = {
@@ -83,7 +85,7 @@ class CachingB extends Explorable {
     this.receipt = h('section', { class: 'card step' });
     root.append(this.book, this.mapping, this.receipt,
       h('p', { class: 'muted', style: { fontSize: '0.78rem' } }, 'Simulated session; token counts and prices are illustrative.'));
-    this.renderBook(); this.renderMapping(); this.renderReceipt();
+    this.renderBook(); this.renderMapping(); this.renderReceipt(); this.report();
   }
 
   // Step 1: the human story.
@@ -105,7 +107,7 @@ class CachingB extends Explorable {
       h('p', { class: 'num', 'aria-live': 'polite', style: { margin: '0.3rem 0' } },
         `Pages read so far: ${re} by the re-reader, ${bm} by the bookmarker`, this.day > 1 ? ` (${(re / bm).toFixed(1)} times as many).` : '.'),
       this.day < DAYS ? next : h('p', { class: 'debrief', style: { margin: 0 } },
-        'The bookmarker did not skip the story: their notes carry it. Re-reading something you already processed is the expensive part, and it can be avoided.'));
+        'The bookmarker did not skip the story: their notes carry it. Re-reading something you already processed is the expensive part, unless you keep your place.'));
   }
 
   // Step 2: map the story onto an agent.
@@ -151,7 +153,7 @@ class CachingB extends Explorable {
       : h('tr', { class: 'gap' }, h('td', { colspan: 5 }, `${rows.length - 5} more turns`));
 
     const controls = [];
-    if (this.t < AGENT.guessAt) controls.push(h('button', { type: 'button', class: 'primary', onclick: () => { this.t++; this.renderReceipt(); this.receipt.querySelector('button.primary')?.focus(); } },
+    if (this.t < AGENT.guessAt) controls.push(h('button', { type: 'button', class: 'primary', onclick: () => { this.t++; this.renderReceipt(); this.report(); this.receipt.querySelector('button.primary')?.focus(); } },
       this.t === 0 ? 'Start the session' : `Turn ${this.t + 1}`));
     else if (!this.guessed) controls.push(this.guessCard(share));
     else if (this.t < AGENT.end) controls.push(h('button', { type: 'button', class: 'primary', onclick: () => { this.t = AGENT.end; this.renderReceipt(); this.report(); } }, `Jump to turn ${AGENT.end}`));
@@ -160,13 +162,14 @@ class CachingB extends Explorable {
       `By turn ${AGENT.end}, ${Math.round(share * 100)}% of all tokens are cached re-reads. An ideal cache cut the bill from ${fmt.usd(tot.uncached)} to ${fmt.usd(tot.cost)}. Most of the tokens on this receipt are the model re-reading.`));
 
     this.receipt.replaceChildren(...[h('h3', {}, '3. The agent\'s receipt'),
-      h('p', { style: { margin: '0 0 0.5rem' } }, `The session starts with ${fmt.n(AGENT.start)} tokens of instructions and files. Each turn adds ${fmt.n(AGENT.perTurn)} new tokens and the model writes ${AGENT.out}.`),
+      h('p', { style: { margin: '0 0 0.5rem' } }, `The session starts with ${num(AGENT.start)} tokens of instructions and files. Each turn adds ${num(AGENT.perTurn)} new tokens and the model writes ${AGENT.out}.`),
       rows.length ? h('div', { style: { overflowX: 'auto' } }, h('table', {},
         h('thead', {}, h('tr', {}, h('th', {}, 'turn'), h('th', {}, 'cached'), h('th', {}, 'fresh'), h('th', {}, 'output'), h('th', {}, 'cost'))),
         h('tbody', {}, ...shown.map(tr)))) : null,
       rows.length ? h('div', { 'aria-live': 'polite' },
         h('div', { class: 'row', style: { justifyContent: 'space-between', marginTop: '0.4rem' } }, h('span', {}, 'Cached share of all tokens'), h('strong', { class: 'num' }, `${Math.round(share * 100)}%`)),
         h('div', { class: 'meter' }, h('div', { style: { width: `${share * 100}%` } }), h('span', { title: '90%' })),
+        h('div', { class: 'muted', style: { fontSize: '0.75rem', textAlign: 'right', paddingRight: '10%' } }, 'dashed line: 90%'),
         h('div', { class: 'muted num', style: { fontSize: '0.8rem' } }, `Total ${fmt.usd(tot.cost)} with caching, ${fmt.usd(tot.uncached)} without. Illustrative prices per million tokens: cached $${PRICE.cached.toFixed(2)}, fresh $${PRICE.fresh.toFixed(2)}, output $${PRICE.out.toFixed(2)}.`)) : null,
       h('div', { style: { marginTop: '0.6rem' } }, ...controls)].filter(Boolean));
   }
@@ -180,7 +183,7 @@ class CachingB extends Explorable {
     ];
     const box = h('div', { class: 'guess' }, ...opts.map(([label, ok, why]) => h('button', { type: 'button', onclick: () => {
       box.querySelectorAll('button').forEach(b => { b.disabled = true; });
-      this.guessed = true; this.guessLabel = label.replace(/, like now$/, '');
+      this.guessed = true; this.guessLabel = label.replace(/, like now$/, ''); this.report();
       fb.replaceChildren(h('p', { style: { margin: '0.4rem 0' } }, h('span', { class: ok ? 'ok' : 'no' }, ok ? 'Good guess. ' : 'Not quite. '), why),
         h('button', { type: 'button', class: 'primary', onclick: () => { this.t = AGENT.end; this.renderReceipt(); this.report(); } }, `Jump to turn ${AGENT.end}`));
       fb.querySelector('button').focus();
@@ -191,7 +194,15 @@ class CachingB extends Explorable {
   report() {
     const done = (this.day >= DAYS) + this.matched + (this.t >= AGENT.end);
     if (done === 3) this.complete('Re-reads of a growing context are most of the tokens in this agent session; an ideal cache keeps the model\'s place, so those re-reads become the cheapest tokens on the bill.');
-    else this.progress(done, 3, `${done} of 3 steps done.`);
+    else {
+      const left = [
+        this.day < DAYS && (this.day ? `play out the ${DAYS} days (day ${this.day} so far)` : `play out the ${DAYS} days`),
+        !this.matched && 'match the story to the agent',
+        this.t < AGENT.end && (this.t < AGENT.guessAt ? `run the agent's session to turn ${AGENT.guessAt}, guess, then jump to turn ${AGENT.end}`
+          : !this.guessed ? `guess the cached share at turn ${AGENT.end}, then jump there` : `jump to turn ${AGENT.end}`),
+      ].filter(Boolean);
+      this.progress(done, 3, left.join('; ') + '.');
+    }
   }
 }
 
