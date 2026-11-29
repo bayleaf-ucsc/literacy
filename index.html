@@ -252,7 +252,7 @@
   dek="Parameters, bytes, and the books a model has read.">
   <lit-teach kc="param-def param-bytes param-bits param-overhead param-fit-vs-speed param-20x param-words-per-token param-pages">
     <p>Language models are trained to predict tokens from context. You can build a tiny one by scanning a big text and counting how often each token follows each other token. With a vocabulary of 100 tokens, that model has 100 × 100 = 10,000 numbers, called <lit-term def="The numbers a model learned during training. Its size is usually quoted as how many it has.">parameters</lit-term>, no matter how much text you trained it on.</p>
-    <p>Today's LLMs have billions to trillions of parameters. At roughly one byte per parameter, that's gigabytes to terabytes. (A byte is 8 bits. Models are often stored at 4 bits per parameter, half a byte, and need some extra memory as working room while they run.) Many models fit on a laptop or even a phone; whether those devices can run them <em>quickly</em> is a separate question.</p>
+    <p>Today's LLMs have billions to trillions of parameters. At roughly one byte per parameter, that's gigabytes to terabytes. (A byte is 8 bits. Models are often stored at 4 bits per parameter, half a byte, and need some extra memory as working room while they run, often about 20% more.) Many models fit on a laptop or even a phone; whether those devices can run them <em>quickly</em> is a separate question.</p>
     <h2>A rule of thumb</h2>
     <p>One rule of thumb in model design says to train on about 20 tokens for every parameter. Many modern models are trained on far more than that. A token is about three quarters of a word. If a textbook page holds about 1,000 words, you can estimate how many pages of text are encoded in a model of a given size.</p>
   </lit-teach>
@@ -579,7 +579,7 @@
       <li>Read a skill or AGENTS.md yourself before installing it. It's plain text, so you can.</li>
       <li>Give agents only the tools and access a task needs.</li>
       <li>Keep a person in the loop for actions that are hard to undo or that send things out into the world.</li>
-      <li>Be most wary when an agent has all three at once: private data, untrusted content, and a way to send things out.</li>
+      <li>Be most wary when an agent has all three at once, sometimes called the <em>lethal trifecta</em>: private data, untrusted content, and a way to send things out.</li>
     </ul>
   </lit-teach>
 
@@ -648,7 +648,7 @@
 <lit-scene id="home" title="Running models yourself" act="Act VI · Bringing it home" rung="operator"
   dek="Your browser and your laptop can be inference providers.">
   <lit-teach kc="home-browser home-localhost home-pouch-roots home-you-are-provider ret-bayleaf-sealed">
-    <p>Remember the arithmetic from Act I: many capable models fit on hardware you already have. There are two everyday ways to run one.</p>
+    <p>Remember the arithmetic from <a href="#parameters">How large is large?</a> in Act I: many capable models fit on hardware you already have. There are two everyday ways to run one.</p>
     <ul>
       <li><strong>In the browser.</strong> Libraries such as Transformers.js run small models right in a web page using your graphics chip (WebGPU). The model's work stays on your device, though the page's own code (which can change when it reloads), your browser extensions and your operating system are still part of the picture.</li>
       <li><strong>On localhost.</strong> Apps such as Ollama, LM Studio and oMLX run a model on your own computer and serve it at <code>localhost</code>, using the same kind of API that commercial providers offer. Any client that lets you set the provider address can use it.</li>

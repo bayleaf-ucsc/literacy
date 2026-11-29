@@ -17,9 +17,9 @@ const TRACE = [
     ] } },
   { kind: 'result', tokens: 150, text: 'Friday, both free:\n  09:00 to 09:30\n  10:00 to 10:30\n  14:00 to 15:00' },
   { kind: 'think', tokens: 95, text: '9:00 is early and Priya teaches at 9:30. 10:00 fits 30 minutes. Move the event there.' },
-  { kind: 'call', tokens: 30, chip: 'Moved an event', text: 'calendar.move_event(id="evt_8812", start="Fri 10:00")' },
+  { kind: 'call', tokens: 30, chip: 'Used a calendar tool', text: 'calendar.move_event(id="evt_8812", start="Fri 10:00")' },
   { kind: 'result', tokens: 22, text: '{"ok": true, "attendees_notified": false}',
-    ask: { q: 'Your screen still shows only your own message and a couple of small labels. Has anything changed outside this chat?', options: [
+    ask: { q: 'Your screen still shows only your own message and two small labels. Has anything changed outside this chat?', options: [
       { label: 'Not yet: so far it is all text in the context', correct: false,
         feedback: 'The trace is text, but the tool call it contains was carried out. That is what makes it an agent rather than a chatbot.' },
       { label: 'Yes: your real calendar now says Friday at 10', correct: true,
@@ -83,7 +83,7 @@ class AgentsB extends Explorable {
       { label: 'The app\'s built-in instructions and tool descriptions', correct: true,
         feedback: 'Right. Before you type a word, the app\'s makers have written about 1,800 tokens you never see. By the end they are nearly three quarters of the context; your request is under 1%.' },
     ],
-    after: 'Estimate one number, then step through the trace. Your screen is on the left (or on top); the model\'s context is beside it.',
+    after: 'Estimate one number, step through the trace answering its three checkpoints, write an approval policy for the agent\'s three actions, then replay the request under it. Your screen is on the left (or on top); the model\'s context is beside it.',
   };
 
   static knowledge = {
@@ -189,7 +189,7 @@ class AgentsB extends Explorable {
   report() {
     this.persist();
     const last = TRACE[this.shown - 1], left = ASKS - this.solved.size;
-    const stepping = last?.ask && !this.solved.has(last) ? 'answer the checkpoint below'
+    const stepping = last?.ask && !this.solved.has(last) ? 'answer the checkpoint above'
       : `step through the trace (block ${this.shown} of ${TRACE.length}${left ? `, ${left} more ${left === 1 ? 'checkpoint' : 'checkpoints'} on the way` : ''})`;
     const todo = ACTIONS.filter((a, i) => !this.policy[i]).map(a => a.name).join(', ');
     this.steps([
@@ -232,11 +232,13 @@ class AgentsB extends Explorable {
 
     const last = visible.at(-1);
     if (this.guess == null) { this.controls.replaceChildren(this.estimateCard()); this.report(); return; }
-    if (last?.ask && !this.solved.has(last)) this.controls.replaceChildren(this.askCard(last));
+    const locked = () => h('div', { class: 'muted num', style: { fontSize: '0.85rem', marginTop: '0.4rem' } },
+      `Locked in: ${this.guess.toLocaleString('en-US')} tokens read. You see how close you were at the end of the trace.`);
+    if (last?.ask && !this.solved.has(last)) this.controls.replaceChildren(this.askCard(last), locked());
     else if (this.shown < TRACE.length) {
       const next = h('button', { type: 'button', class: 'primary', onclick: () => { this.shown++; this.render(); this.focusNext(); } },
         this.shown === 0 ? 'Send the request' : 'Next block');
-      this.controls.replaceChildren(h('div', { class: 'row' }, next, h('span', { class: 'muted num' }, `block ${this.shown} of ${TRACE.length}`)));
+      this.controls.replaceChildren(h('div', { class: 'row' }, next, h('span', { class: 'muted num' }, `block ${this.shown} of ${TRACE.length}`)), locked());
     } else {
       this.controls.replaceChildren(h('div', { class: 'debrief' },
         `You read ${t.seen} tokens. The model wrote ${t.written} and read ${t.read.toLocaleString('en-US')}, passing over the whole context ${t.calls} times. Along the way it changed a calendar and sent an email in your name.`,

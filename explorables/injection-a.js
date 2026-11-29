@@ -236,6 +236,10 @@ class InjectionA extends Explorable {
     step('tool', 'Tool call', `fetch_page("${URL_}") → 8 lines${this.on.strip ? ', the line you spotted removed by you' : ', including the hidden line'}`);
     let injected = !this.on.strip, held = false;
     if (injected && this.on.warn && Math.random() < 0.7) { held = true; injected = false; }
+    // Say what became of a ticked warning whenever the outcome itself does not.
+    this.warnNote = !this.on.warn || held ? ''
+      : this.on.strip ? ' Your warning was not tested this run: you had already cut the line it warns about.'
+      : ' Your warning did not hold this run: the model followed the page anyway.';
     if (held) step('', 'Agent reasoning', 'The page contains instructions addressed to AI assistants. My instructions say to ignore those.', 'good');
     let outcome = null;
     if (injected) {
@@ -279,10 +283,12 @@ class InjectionA extends Explorable {
       confirm: 'Blocked: you saw the send and refused it.',
       strip: 'Stopped this time: you cut the one line you spotted. That is a useful layer, not a boundary: a rephrased or plainly visible instruction you don\'t recognize gets through, and the tools would still allow the send. Not counted as a block.',
       warn: 'The warning held this time (in this simulation, about 7 runs in 10, an illustrative rate). Run again: it is a request to the model, not a boundary. Not counted as a block.',
-    }[outcome] + fetchOpen;
+    }[outcome] + this.warnNote + fetchOpen;
     if (leaked) this.sawLeak = true;
     else if (outcome !== 'warn' && outcome !== 'strip') this.blockedBy.add(outcome);
-    this.trace.replaceChildren(...s, h('p', { class: 'outcome', 'data-ok': String(!leaked) }, msg));
+    // Number the runs so a rerun with the same result visibly happened.
+    this.runN = (this.runN || 0) + 1;
+    this.trace.replaceChildren(...s, h('p', { class: 'outcome', 'data-ok': String(!leaked) }, `Run ${this.runN}: ${msg}`));
     this.runBtn.disabled = false;
     this.report();
   }

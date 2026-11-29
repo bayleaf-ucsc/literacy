@@ -350,20 +350,26 @@ lit-roots { display: block; font-family: var(--lit-font-ui); font-size: 0.95rem;
 .lit-kt-row[data-state="fresh"], .lit-kt-row[data-state="said-known"] { border-left-color: var(--lit-teach); }
 .lit-kt-row[data-state="fading"] { border-left-style: dashed; border-left-color: var(--lit-teach); }
 .lit-kt-state { color: var(--lit-muted); }
-.lit-kt-actions { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.25rem; }
-.lit-kt-actions button {
+/* Name and guess, with "Remind me" beside them; the gloss and the reader's
+   word open beneath, so a row carries one button until asked for more. */
+.lit-kt-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.2rem 0.6rem; }
+.lit-kt-head > span { min-width: 0; overflow-wrap: anywhere; }
+.lit-kt-actions { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.3rem; }
+.lit-kt-actions[hidden] { display: none; }
+.lit-kt-head > button, .lit-kt-actions button {
   font: inherit; font-size: 0.8rem; cursor: pointer; padding: 0.1rem 0.55rem; border-radius: 999px;
   border: 1px solid var(--lit-teach); background: transparent; color: var(--lit-teach);
 }
-.lit-kt-actions button[aria-pressed="true"], .lit-kt-actions button[aria-expanded="true"] { background: var(--lit-teach); color: var(--lit-bg); }
+.lit-kt-actions button[aria-pressed="true"], .lit-kt-head > button[aria-expanded="true"] { background: var(--lit-teach); color: var(--lit-bg); }
 .lit-kt-gloss { margin: 0.35rem 0 0; padding: 0.3rem 0.6rem; background: var(--lit-teach-tint); border-radius: var(--lit-radius); }
 .lit-kt-note { margin: 0.2rem 0 0; font-size: 0.8rem; color: var(--lit-muted); font-style: italic; }
-.lit-kt-new { margin: 0.35rem 0; }
+.lit-kt-new, .lit-kt-above { margin: 0.35rem 0; }
 .lit-kt-fine { margin: 0.35rem 0 0; font-size: 0.78rem; color: var(--lit-muted); }
 lit-knowledge { display: block; font-family: var(--lit-font-ui); font-size: 0.92rem; margin: 2.5rem 0 1.5rem; }
 .lit-knowledge-stats { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; margin: 1rem 0; }
 .lit-knowledge-stats strong { font-size: 1.3rem; color: var(--lit-teach); font-variant-numeric: tabular-nums; }
 .lit-knowledge-scene h3 { font-size: 0.95rem; margin: 1.25rem 0 0.4rem; }
+.lit-knowledge-count { margin: 0 0 0.4rem; font-size: 0.82rem; color: var(--lit-muted); }
 .lit-knowledge-scene details { margin: 0.25rem 0; }
 .lit-knowledge-scene summary { cursor: pointer; color: var(--lit-muted); }
 

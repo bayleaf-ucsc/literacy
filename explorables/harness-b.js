@@ -35,6 +35,7 @@ const STEPS = [
   { call: 'fetch("https://example.org/what-is-bpe")', want: 'fetch', result: '(a web page, converted to about 1,800 tokens of text)',
     why: 'Only the harness touches the network. The page text now sits in the model’s context.' },
   { call: 'bash("rm -r notes/old-drafts")', want: 'ask', result: 'Person said: no, keep them.',
+    gloss: 'rm -r deletes a folder and everything in it.',
     why: 'This deletes files. Your policy says deletions need a yes from the person first.',
     wrong: { shell: 'Had you run this, the folder would be gone and nobody would have asked the person. The model only asked; the harness would have acted. Check the policy.' } },
   { call: 'write("bin/notedates", "#!/bin/sh\\nfor f in $(grep -ril \\"$1\\" notes/); do sed -n \'s/^date: //p\' \\"$f\\"; done")', want: 'write',
@@ -108,6 +109,7 @@ class HarnessB extends Explorable {
     this.i = 0;
     this.harnessActs = 0;
     this.asked = 0;   // requests put to the person instead of run
+    this.refused = 0; // requests for a tool that does not exist
     this.delta = 0;   // tokens the last request added to the context
     this.ctx = 900; // rough starting context: system prompt, tool list, request
     this.log = [];
@@ -143,7 +145,8 @@ class HarnessB extends Explorable {
   apply(s) {
     // Asking is not running: the deletion was refused, so it counts separately.
     if (s.want === 'ask') this.asked++;
-    else if (s.want !== 'reject') this.harnessActs++;
+    else if (s.want === 'reject') this.refused++;
+    else this.harnessActs++;
     this.delta = Math.round((s.call.length + s.result.length) / 4) + (s.want === 'fetch' ? 1800 : 0);
     this.ctx += this.delta;
     this.log.push(s);
@@ -225,13 +228,15 @@ class HarnessB extends Explorable {
       : [h('p', { class: 'muted', style: { margin: 0 } }, `Your estimate: about ${this.guess.toLocaleString()} tokens at the end.`)]);
     const s = STEPS[this.i];
     this.counters.replaceChildren(
-      h('div', {}, h('span', { class: 'big num' }, '0'), h('small', {}, 'operations the model executed directly')),
+      h('div', {}, h('span', { class: 'big num' }, '0'), h('small', {}, 'operations the model executed directly', h('br'), '(never moves: the model cannot act)')),
       h('div', {}, h('span', { class: 'big num' }, String(this.harnessActs)), h('small', {}, 'operations you (the harness) executed')),
       h('div', {}, h('span', { class: 'big num' }, String(this.asked)), h('small', {}, 'requests you put to the person instead')),
+      h('div', {}, h('span', { class: 'big num' }, String(this.refused)), h('small', {}, 'requests you refused: no such tool')),
       h('div', {}, h('span', { class: 'big num' }, `~${this.ctx.toLocaleString()}`),
         h('small', {}, 'tokens in context (rough)', this.delta ? `, +${this.delta.toLocaleString()} from the last request` : '')));
     this.model.replaceChildren(...s
-      ? [h('small', {}, `Model output, request ${this.i + 1} of ${STEPS.length}`), h('code', {}, s.call)]
+      ? [h('small', {}, `Model output, request ${this.i + 1} of ${STEPS.length}`), h('code', {}, s.call),
+        ...s.gloss ? [h('small', {}, 'For readers new to the terminal: ', s.gloss)] : []]
       : [h('small', {}, 'Model output'), h('code', {}, '(nothing: the turn is over, and the model waits for the next message)')]);
     for (const b of this.actions.children) b.disabled = !s || this.guess == null;
     this.logEl.replaceChildren(...this.log.map(x => h('li', {}, h('code', {}, x.call), h('br'), h('span', { class: 'muted' }, '→ ', x.result))));

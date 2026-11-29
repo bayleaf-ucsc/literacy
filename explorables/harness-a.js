@@ -8,7 +8,7 @@ const PHASES = ['Look around', 'Find matches', 'Read details', 'Save the list', 
 // Each call: [call text, result, plain] where plain marks a call whose name says
 // what it does to a non-programmer (a rough, hand-assigned judgment).
 const LANES = [
-  { id: 'bash', name: 'Bash only', tools: ['bash'], phases: [
+  { id: 'bash', name: 'Bash only', note: 'plus the reply every harness has', tools: ['bash', 'reply'], phases: [
     [['bash("ls ~/notes")', '2026-09-24-intro.md  2026-10-01-tokens.md  2026-10-15-bpe.md  ...', 0]],
     [['bash("grep -ril tokeniz ~/notes")', 'notes/2026-10-01-tokens.md, notes/2026-10-15-bpe.md', 0]],
     [['bash("for f in $(grep -ril tokeniz ~/notes); do sed -n \'s/^date: //p\' \\"$f\\"; done")', 'Oct 1, Oct 15', 0]],
@@ -24,7 +24,8 @@ const LANES = [
     [['read("notes/2026-10-01-tokens.md")', 'date: Oct 1 ...', 1], ['read("notes/2026-10-15-bpe.md")', 'date: Oct 15 ...', 1]],
     [['write("notes/tokenizer-list.md", "- Oct 1: tokens\\n- Oct 15: BPE")', 'saved', 1]],
     [['reply("Two lectures mention tokenizers: Oct 1 and Oct 15. List saved.")', 'shown to you', 1]],
-    [['search("sampling", in: "notes/")', '2 files match', 1], ['read(...) twice', 'Oct 8, Oct 22', 1],
+    [['search("sampling", in: "notes/")', '2 files match', 1], ['read("notes/2026-10-08-sampling.md")', 'date: Oct 8 ...', 1],
+     ['read("notes/2026-10-22-decoding.md")', 'date: Oct 22 ...', 1],
      ['reply("Sampling came up Oct 8 and Oct 22.")', 'shown to you', 1]],
   ] },
   { id: 'cu', name: 'Computer use', tools: ['screenshot', 'click', 'type', 'key', 'reply'], phases: [
@@ -35,7 +36,12 @@ const LANES = [
     [['click(Text Editor)', '', 1], ['type("- Oct 1: tokens ...")', '', 1], ['key("ctrl+s")', 'Save dialog', 1],
      ['type("tokenizer-list")', '', 1], ['key("enter")', 'saved', 1]],
     [['reply("Two lectures mention tokenizers: Oct 1 and Oct 15. List saved.")', 'shown to you', 1]],
-    [['(repeats every click and screenshot, a little faster this time)', '', 1]],
+    // The same clicks again for a new word: no shortcut, every one still a call.
+    [['screenshot()', 'the desktop', 1], ['click(Files icon)', 'Files opens', 1],
+     ['click(search box)', '', 1], ['type("sampling")', '', 1], ['screenshot()', '2 results', 1],
+     ['click("2026-10-08-sampling.md")', '', 1], ['screenshot()', 'date: Oct 8', 1], ['click(Back)', '', 1],
+     ['click("2026-10-22-decoding.md")', '', 1], ['screenshot()', 'date: Oct 22', 1],
+     ['reply("Sampling came up Oct 8 and Oct 22.")', 'shown to you', 1]],
   ] },
 ];
 
@@ -203,7 +209,7 @@ class HarnessA extends Explorable {
       const chars = upto.reduce((n, c) => n + c[0].length, 0);
       const rated = this.rated[L.id];
       return h('section', { class: 'lane', 'aria-label': L.name },
-        h('h3', {}, L.name),
+        h('h3', {}, L.name, L.note ? h('span', { class: 'muted', style: { fontWeight: 'normal', fontSize: '0.8rem' } }, ` (${L.note})`) : null),
         h('div', { class: 'chips', 'aria-label': 'Tools this harness offers' }, ...L.tools.map(t => h('code', {}, t))),
         ...L.phases[p].map(([call, res]) => h('div', { class: 'call', 'data-new': true }, call, res ? h('span', { class: 'res' }, '\u2192 ', res) : null)),
         h('div', { class: 'stats num' }, `So far: ${upto.length} call${upto.length === 1 ? '' : 's'}, about ${Math.round(chars / 4)} tokens of calls (rough)`),

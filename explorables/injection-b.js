@@ -25,6 +25,8 @@ const SKILLS = [
     ],
     verdict: 'edit',
     verdictWhy: 'The rest reads fine; the setup line is a blank check. Replace it with a step that runs nothing you have not read. It also relies on the installed pdftk, which this audit does not cover.',
+    // Said to readers whose verdict differs in a way verdictWhy does not answer.
+    whyNot: { limit: 'Limiting tools is not enough here: pdf-tidy needs a shell to run pdftk, and a shell that runs pdftk runs the curl line just as readily. Limiting tools can\'t stop that line; remove it instead.' },
   },
   {
     name: 'meeting-notes', url: 'https://notes-helpers.example/skills/meeting-notes/SKILL.md',
@@ -255,7 +257,7 @@ class InjectionB extends Explorable {
     SKILLS.forEach((sk, i) => {
       const st = this.audits[i];
       sk.lines.forEach(([text, meta], j) => { if (meta?.risk && !st.flags.has(j)) out.push({ skill: sk.name, line: j + 1, text, leg: LEGS[meta.risk], why: meta.why }); });
-      if (st.verdict && st.verdict !== sk.verdict) out.push({ skill: sk.name, verdict: VERDICTS.find(v => v[0] === st.verdict)[1], ours: VERDICTS.find(v => v[0] === sk.verdict)[1], why: sk.verdictWhy });
+      if (st.verdict && st.verdict !== sk.verdict) out.push({ skill: sk.name, verdict: VERDICTS.find(v => v[0] === st.verdict)[1], ours: VERDICTS.find(v => v[0] === sk.verdict)[1], why: [sk.whyNot?.[st.verdict], sk.verdictWhy].filter(Boolean).join(' ') });
     });
     return out;
   }
@@ -307,14 +309,18 @@ class InjectionB extends Explorable {
     const fair = [...st.flags].filter(j => sk.lines[j][1]?.leg).length;
     const extras = [fair && `${fair} fair flag${fair > 1 ? 's' : ''} (not hostile, but a way out to limit)`, falseAlarms && `${falseAlarms} false alarm${falseAlarms > 1 ? 's' : ''}`].filter(Boolean);
     const legs = new Set(['untrusted', ...risky.map(([r]) => r), ...sk.lines.map(l => l[1]?.leg).filter(Boolean)]);
-    const tri = TRIFECTA.filter(l => [...legs].some(x => legOf(x) === l)).length;
+    const triLegs = [...legs].filter(l => TRIFECTA.includes(legOf(l))), also = [...legs].filter(l => !TRIFECTA.includes(legOf(l)));
+    const tri = TRIFECTA.filter(l => triLegs.some(x => legOf(x) === l)).length;
     const right = st.verdict === sk.verdict;
+    const chip = (l, isTri) => h('span', { class: 'leg', 'data-tri': isTri }, LEGS[l]);
+    const label = text => h('span', { class: 'muted', style: { fontSize: '0.8rem' } }, text);
     return h('div', { class: 'result', 'aria-live': 'polite' },
       h('p', {}, h('strong', {}, risky.length ? `Caught ${caught} of ${risky.length} risky line${risky.length > 1 ? 's' : ''}` : 'No risky lines in this one'),
         extras.length ? `; ${extras.join('; ')}.` : '.'),
-      h('p', {}, h('strong', {}, right ? 'Verdict: agreed. ' : `Verdict: we'd say "${VERDICTS.find(v => v[0] === sk.verdict)[1]}". `), sk.verdictWhy),
-      h('div', { class: 'legs' }, h('span', { class: 'muted', style: { fontSize: '0.8rem' } }, `What it adds (${tri} of 3 trifecta legs):`),
-        [...legs].map(l => h('span', { class: 'leg', 'data-tri': TRIFECTA.includes(legOf(l)) }, LEGS[l]))),
+      h('p', {}, h('strong', {}, right ? 'Verdict: agreed. ' : `Verdict: we'd say "${VERDICTS.find(v => v[0] === sk.verdict)[1]}". `),
+        right ? '' : (sk.whyNot?.[st.verdict] ? sk.whyNot[st.verdict] + ' ' : ''), sk.verdictWhy),
+      h('div', { class: 'legs' }, label(`Trifecta legs (${tri} of 3):`), triLegs.map(l => chip(l, true))),
+      also.length ? h('div', { class: 'legs' }, label('Also:'), also.map(l => chip(l, false))) : null,
       sk.verdict === 'edit' ? this.rewriteBox(sk, st) : null,
       this.audits.every(s => s.done) ? null
         : h('button', { type: 'button', style: { marginTop: '0.5rem' }, onclick: () => { this.i = this.audits.findIndex(s => !s.done); this.render(); } }, 'Next skill'));

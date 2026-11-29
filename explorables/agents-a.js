@@ -320,17 +320,18 @@ class AgentsA extends Explorable {
       this.update();
     } }, NAME[k])));
     this.chooseBtns = opts;
-    if (this.chose != null) { opts.dataset.open = '1'; mark(this.chose, opts.querySelector(`[data-k="${this.chose}"]`)); }
+    this.chooseHint = h('div', { class: 'muted', style: { fontSize: '0.85rem' } }, 'Unlocks once you have tried all four switch combinations above. Two of the four hold up for this request; find one.');
+    if (this.chose != null) { opts.dataset.open = '1'; this.chooseHint.textContent = 'All four tried. Two of the four hold up for this request.'; mark(this.chose, opts.querySelector(`[data-k="${this.chose}"]`)); }
     return h('div', { class: 'card choose', style: { marginTop: '0.75rem' } },
       h('strong', {}, 'Which setting would you use for this request?'),
-      h('div', { class: 'muted', style: { fontSize: '0.85rem' } }, 'Unlocks once you have tried all four switch combinations above. Two of the four hold up for this request; find one.'),
-      opts, fb);
+      this.chooseHint, opts, fb);
   }
 
   report() {
     const kinds = ['think', 'call', 'result'].filter(k => this.opened.has(k)).length;
     if (this.tried.size === 4 && this.chose == null && this.chooseBtns && !this.chooseBtns.dataset.open) {
       this.chooseBtns.dataset.open = '1';
+      this.chooseHint.textContent = 'All four tried: choose one. Two of the four hold up for this request; find one.';
       this.chooseBtns.querySelectorAll('button').forEach(b => { b.disabled = this.rejected.has(b.dataset.k); });
     }
     this.persist();
@@ -341,9 +342,10 @@ class AgentsA extends Explorable {
     }
     const BLK = { think: 'open a reasoning block (reasoning on)', call: 'open a tool call block (tools on)', result: 'open a tool result block (tools on)' };
     this.steps([
-      { label: this.guess == null ? 'make your estimate' : 'switch both on to check your estimate', done: this.guessShown },
+      { label: 'make your estimate', done: this.guess != null },
       { label: 'write the tool call', done: this.callOk },
-      ...Object.keys(NAME).map(k => ({ label: `try ${NAME[k].toLowerCase()}`, done: this.tried.has(k) })),
+      // Trying both on is what checks the estimate: one step, not two.
+      ...Object.keys(NAME).map(k => ({ label: k === '11' ? 'try both on, to check your estimate' : `try ${NAME[k].toLowerCase()}`, done: this.tried.has(k) })),
       ...Object.keys(BLK).map(k => ({ label: BLK[k], done: this.opened.has(k) })),
       { label: this.rejected.size ? 'choose another setting for this request: that one did not hold up' : 'choose a setting for this request', done: this.chose != null },
     ]);

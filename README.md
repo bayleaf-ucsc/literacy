@@ -108,7 +108,8 @@ PLAYWRIGHT=... node scripts/kt.mjs --seeds home    # what a reader arriving at h
 prose, then walks the essay in order (see SPINS.md). It fails a need nothing has taught
 yet and warns when one has probably been forgotten; `--seeds` prints the known / shaky /
 unknown / forgotten state that playtesters are seeded with. `?kt` in the URL shows
-each explorable's declaration in place.
+each explorable's declaration in place. For playtests, `?kt-arrive=<scene>&kt-days=N` on a fresh origin records every
+earlier scene as read and worked N days ago, so a tester arrives with a history.
 
 `a11y.mjs` works each scene's gates by keyboard alone (Tab, Enter), then tabs through
 the scene and reports focus stops with no name or no visible ring, and pointer-only

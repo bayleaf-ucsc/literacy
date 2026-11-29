@@ -43,7 +43,7 @@ const STOPS = [
     upkeep: 'BayLeaf and Tinfoil.',
     delta: { read: 'gained', cost: 'changed', model: 'gave up', upkeep: 'same' },
     q: { options: [
-      { label: 'A promise became a lock: BayLeaf carries what it cannot open', correct: true, feedback: 'Yes. The request is encrypted to the enclave before it leaves your page. You trust BayLeaf’s page code and the attestation, not anyone’s restraint. The price: only the open-weight models the enclave hosts.' },
+      { label: 'A promise became a lock, for fewer model choices: BayLeaf carries what it cannot open', correct: true, feedback: 'Yes. The request is encrypted to the enclave before it leaves your page. You trust BayLeaf’s page code and the attestation, not anyone’s restraint. The price: only the open-weight models the enclave hosts.' },
       { label: 'Campus now reads your prompts instead of the vendor', feedback: 'Sealed is built so BayLeaf cannot read: the page encrypts the request to an attested enclave, and BayLeaf only relays ciphertext. That is the point of the step.' },
     ] },
     endings: [

@@ -99,6 +99,9 @@ class ParametersM extends Explorable {
     .bin > button.place { width: 100%; text-align: left; border-style: dashed; display: flex; justify-content: space-between; gap: 0.4rem; }
     .bin.armed > button.place { border-color: var(--lit-work); border-style: solid; background: var(--lit-work-tint); }
     .bin .chips { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.4rem; }
+    .hint { margin: 0 0 0.6rem; font-size: 0.9rem; }
+    .hint summary { cursor: pointer; color: var(--lit-muted); }
+    .hint p { margin: 0.3rem 0 0; }
     .msg { min-height: 1.5rem; margin: 0.5rem 0 0; }
     .msg.bad { color: var(--lit-bad); }
     .msg.good { color: var(--lit-good); font-weight: 600; }
@@ -171,6 +174,8 @@ class ParametersM extends Explorable {
         h('div', { class: 'ctl', style: 'margin-bottom:0.5rem' }, h('label', {}, 'Your guess', this.guessVal), this.guess,
           h('div', { class: 'row muted', 'aria-hidden': 'true', style: 'justify-content:space-between;font-size:0.8rem' },
             ['1 thousand', '1 million', '1 billion', '1 trillion'].map(t => h('span', {}, t)))),
+        h('details', { class: 'hint' }, h('summary', {}, 'Show the chain'),
+          h('p', {}, 'Memory ÷ 1.2 working room ÷ bytes per parameter = parameters; × 20 = training tokens; × 0.75 = words; ÷ 1,000 = pages.')),
         this.lockBtn, this.reveal),
       this.tool);
     this.showGuess();
@@ -220,9 +225,11 @@ class ParametersM extends Explorable {
 
   setBits(b) {
     if (b === this.bits) return;
+    const was = this.bits;
     this.bits = b; this.checked = false; this.selected = null;
     if (this.tool && !this.tool.hidden && Object.keys(this.place).length) {
-      this.say(this.solved.has(b) ? `Already solved at ${b}-bit.` : `Now ${b}-bit: every model is half or double its size. Your shelf stays; move what no longer belongs and check.`);
+      const change = { 2: 'double', 4: 'four times', 0.5: 'half', 0.25: 'a quarter of' }[b / was];
+      this.say(this.solved.has(b) ? `Already solved at ${b}-bit.` : `Now ${b}-bit: every model is ${change} its ${was}-bit size. Your shelf stays; move what no longer belongs and check.`);
     }
     this.update(); this.render();
   }

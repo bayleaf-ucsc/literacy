@@ -42,7 +42,7 @@ class HomeA extends Explorable {
       { label: 'Yes: a laptop can hold a model that size', correct: true, feedback: 'Right. 8 billion parameters × 4 bits ÷ 8 = 4 GB of weights, plus about 20% working room, about 5 GB. That leaves plenty for the operating system and your other apps.' },
       { label: 'No: models like that need data-center hardware', feedback: 'Training them does. Running one is another matter: 8 billion × 4 bits ÷ 8 = 4 GB of weights, about 5 GB with working room, which an ordinary laptop holds comfortably. The arithmetic from Act I applies.' },
     ],
-    after: 'Estimate a 70B model’s memory, then change the device, precision (try one besides 4-bit) and model until a request has taken all three routes: a tab, localhost and BayLeaf Sealed. Read all three trust roots and name your own; every budget and speed here is a rough rule of thumb, and Pouch is experimental.',
+    after: 'Estimate a 70B model’s memory, then change the precision (try one besides 4-bit) and model (and the device, if you like) until a request has taken all three routes: a tab, localhost and BayLeaf Sealed. Read all three trust roots and name your own; every budget and speed here is a rough rule of thumb, and Pouch is experimental.',
   };
 
   // The memory arithmetic is from Act I, so param-bits is re-cued at the
@@ -100,10 +100,10 @@ class HomeA extends Explorable {
 
     this.devOut = h('span', { class: 'num' });
     this.devInput = h('input', { type: 'range', min: 0, max: DEVICES.length - 1, step: 1, value: this.dev, 'aria-label': 'Device memory',
-      oninput: () => { this.dev = +this.devInput.value; this.update(true); } });
-    this.bitBtns = BITS.map(b => h('button', { type: 'button', onclick: () => { this.bits = b; this.triedBits ||= b !== 4; this.update(true); } }, `${b}-bit`));
+      oninput: () => { this.dev = +this.devInput.value; this.update(); } });
+    this.bitBtns = BITS.map(b => h('button', { type: 'button', onclick: () => { this.bits = b; this.triedBits ||= b !== 4; this.update(); } }, `${b}-bit`));
     this.rows = MODELS.map(b => {
-      const btn = h('button', { type: 'button', onclick: () => { this.model = b; this.update(true); } }, sizeText(b));
+      const btn = h('button', { type: 'button', onclick: () => { this.model = b; this.update(); } }, sizeText(b));
       const needTd = h('td', { class: 'num' }), tabTd = h('td'), hostTd = h('td');
       return { b, btn, needTd, tabTd, hostTd, tr: h('tr', {}, h('td', {}, btn), needTd, tabTd, hostTd) };
     });
@@ -118,7 +118,7 @@ class HomeA extends Explorable {
       };
       const btn = h('button', { type: 'button', onclick: () => {
         const open = p.hidden; show(open);
-        if (open) { this.read.add(r.id); this.update(true, false); }
+        if (open) { this.read.add(r.id); this.update(); }
       } });
       show(this.read.has(r.id));
       const el = h('div', { class: 'rootbox' }, h('h3', {}, r.root), h('div', { class: 'prov' }, r.provider), btn, p);
@@ -140,7 +140,7 @@ class HomeA extends Explorable {
     // Write: the learner's own trust roots.
     this.named = false;
     this.mineIn = h('input', { type: 'text', id: 'mine', autocomplete: 'off', placeholder: 'e.g. which device, which app',
-      oninput: () => { const ok = this.mineIn.value.trim().split(/\s+/).filter(Boolean).length >= 3; if (ok !== this.named) { this.named = ok; this.update(true, false); } else this.keep(); } });
+      oninput: () => { const ok = this.mineIn.value.trim().split(/\s+/).filter(Boolean).length >= 3; if (ok !== this.named) { this.named = ok; this.update(); } else this.keep(); } });
     this.mineIn.value = s.mine || '';
     this.named = this.mineIn.value.trim().split(/\s+/).filter(Boolean).length >= 3;
     const mineBox = h('div', { class: 'card ask mine' },
@@ -161,7 +161,7 @@ class HomeA extends Explorable {
       h('div', { class: 'roots' }, this.boxes.map(b => b.el)),
       mineBox,
     );
-    this.update(false);
+    this.update();
     if (this.guess != null) this.checkGuess();
   }
 
@@ -183,7 +183,7 @@ class HomeA extends Explorable {
         : `More than a ${d.gb} GB ${d.label} can spare (about ${nice(machineBudget(d.gb))} GB).`));
     this.guessed = true;
     this.guess = g;
-    this.update(true, false);
+    this.update();
   }
 
   routeFor(b) {
@@ -193,7 +193,7 @@ class HomeA extends Explorable {
     return 'bayleaf';
   }
 
-  update(user, moved = user) {
+  update() {
     const d = DEVICES[this.dev];
     this.devOut.textContent = `${d.gb} GB (${d.label})`;
     this.devInput.setAttribute('aria-valuetext', `${d.gb} GB, ${d.label}`);
@@ -210,7 +210,7 @@ class HomeA extends Explorable {
     });
 
     const route = this.routeFor(this.model);
-    if (moved) this.seenRoutes.add(route);
+    this.seenRoutes.add(route); // the route on screen counts, including the default on mount
     const r = ROOTS.find(x => x.id === route);
     const n = need(this.model, this.bits);
     const speed = route === 'bayleaf' ? 'speed set by the data-center hardware'
@@ -219,7 +219,7 @@ class HomeA extends Explorable {
       : route === 'machine' ? `A tab can use only about ${nice(browserBudget(d.gb))} GB here${this.guessed ? `; this needs ${nice(n)}` : ''}. It fits within the roughly ${nice(machineBudget(d.gb))} GB a local server can use.`
       : `More than this device can hold (about ${nice(machineBudget(d.gb))} GB to spare), so it would go to BayLeaf Sealed, if Sealed offers a model that size. Or try a smaller model: it may be enough for the task.`;
     this.route.replaceChildren(
-      h('div', {}, h('strong', {}, `${sizeText(this.model)} at ${this.bits}-bit ${this.guessed ? `needs about ${nice(n)} GB` : 'needs ? GB (estimate above)'}. `), why),
+      h('div', {}, h('strong', {}, `${sizeText(this.model)} at ${this.bits}-bit${this.guessed ? ` needs about ${nice(n)} GB. ` : ': '}`), this.guessed ? '' : 'the table’s memory column stays hidden until you estimate the 70B above. ', why),
       h('div', { style: 'margin-top:.3rem' }, 'Route: ', h('strong', {}, r.provider), `, under ${r.id === 'bayleaf' ? r.root : r.root.toLowerCase()}; ${speed}.`),
       h('small', { class: 'muted' }, 'This checker picks the nearest route that fits, by memory alone; it does not check runtime support or speed. In Pouch you choose the provider yourself.'));
     this.boxes.forEach(bx => bx.el.toggleAttribute('data-active', bx.id === route));
