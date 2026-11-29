@@ -64,6 +64,11 @@ class TokensA extends Explorable {
     after: 'Guess the fewest tokens, then rebuild the sentence from the chips twice: once in the fewest tokens and once a longer way (dots mark spaces). Then estimate how many tokens the same sentence takes in German.',
   };
 
+  static knowledge = {
+    needs: { 'tok-def': 'assumed', 'tok-leading-space': 'assumed', 'tok-dot-glyph': 'taught-here', 'tok-language-cost': 'assumed' },
+    teaches: ['tok-leading-space', 'tok-dot-glyph', 'tok-language-cost'],
+  };
+
   static literacies = {
     read: 'You read token chips, with their ids and visible spaces, as the pieces a model actually sees.',
     write: 'You compose the target sentence chip by chip, more than one way.',
@@ -95,10 +100,15 @@ class TokensA extends Explorable {
   `;
 
   mount(root) {
-    this.seq = [];            // indices into VOCAB
-    this.guess = null;        // learner's estimate of the fewest tokens, made before building
-    this.builds = new Map();  // id-sequence key -> token count
-    this.langGuess = null;    // estimate for the German sentence, an index into LANG_OPTS
+    // Work state, saved on every change: indices into VOCAB for the current build,
+    // the estimate of the fewest tokens (made before building), the matching builds
+    // found (id-sequence keys) and the German estimate (an index into LANG_OPTS).
+    const s = this.state;
+    s.seq ??= []; s.guess ??= null; s.builds ??= []; s.langGuess ??= null;
+    this.seq = s.seq;
+    this.guess = s.guess;
+    this.builds = new Map(s.builds.map(k => [k, k.split(',').length]));  // key -> token count
+    this.langGuess = s.langGuess;
     this.built = h('div', { class: 'built', 'aria-live': 'polite' });
     this.text = h('div', { class: 'readout' });
     this.ids = h('div', { class: 'readout muted' });
@@ -113,10 +123,7 @@ class TokensA extends Explorable {
     this.guessNote = h('div', { class: 'muted', style: { fontSize: '0.85rem', marginTop: '0.3rem' }, 'aria-live': 'polite' },
       'Pick a number to unlock the chips.');
     this.guessBtns = [5, 6, 7, 8, 9, 10, 11, 12].map(n => h('button', { type: 'button', 'aria-pressed': 'false', onclick: () => {
-      this.guess = n;
-      this.guessBtns.forEach(b => { b.disabled = true; b.setAttribute('aria-pressed', String(b === this.guessBtns[n - 5])); });
-      this.guessNote.textContent = `Your guess: ${n} tokens. Now build.`;
-      this.lockNote.hidden = true;
+      this.guess = n; this.lockGuess();
       this.update(); this.paletteBtns[0].focus();
     } }, String(n)));
 
@@ -146,7 +153,19 @@ class TokensA extends Explorable {
       h('div', {}, h('div', { class: 'label' }, 'Builds that match'), this.foundList),
       this.langCard = h('div', { class: 'card lang', hidden: true }),
     ));
-    this.update();
+    if (this.guess != null) this.lockGuess();
+    this.restoring = true; this.update(); this.restoring = false;
+  }
+
+  lockGuess() {
+    this.guessBtns.forEach(b => { b.disabled = true; b.setAttribute('aria-pressed', String(b === this.guessBtns[this.guess - 5])); });
+    this.guessNote.textContent = `Your guess: ${this.guess} tokens. Now build.`;
+    this.lockNote.hidden = true;
+  }
+
+  persist() {
+    Object.assign(this.state, { seq: this.seq, guess: this.guess, builds: [...this.builds.keys()], langGuess: this.langGuess });
+    this.save();
   }
 
   update() {
@@ -192,6 +211,7 @@ class TokensA extends Explorable {
       this.verdict.replaceChildren(h('span', { class: 'bad' }, `Off at character ${i + 1}.`), why, ' Undo and try another chip.');
     }
     this.renderFound();
+    this.persist();
   }
 
   renderFound() {
@@ -202,17 +222,16 @@ class TokensA extends Explorable {
     const n = entries.length;
     const hasMin = entries.some(([, c]) => c === MIN);
     const hasLonger = entries.some(([, c]) => c > MIN);
-    const done = (hasMin ? 1 : 0) + (hasLonger ? 1 : 0);
-    if (hasMin && n >= 2 && this.langGuess == null) {
-      this.renderLang();
-      this.progress(2, 3, 'estimate the German sentence\'s token count, below.');
-    } else if (hasMin && n >= 2) {
+    if (hasMin && n >= 2) this.renderLang();
+    if (hasMin && n >= 2 && this.langGuess != null) {
       this.complete(`Several token sequences spell the same sentence, and this toy vocabulary allows a fewest. A real tokenizer does not search for the shortest: it applies its own fixed rules, and a different vocabulary, or the same meaning in another language, would be cut into a different count. Whoever builds the vocabulary shapes those counts, and the model only ever sees the numbers.`);
     } else {
-      this.progress(done, 2, this.guess == null ? 'pick an estimate of the fewest tokens; rebuild the sentence in the fewest tokens; rebuild it a longer way.'
-        : !n ? 'rebuild the sentence in the fewest tokens; rebuild it a longer way.'
-        : hasMin ? 'rebuild the sentence a longer way that reads the same (try splitting a word).'
-        : `rebuild the sentence in fewer tokens (your shortest so far is ${entries[0][1]}).`);
+      this.steps([
+        { label: 'pick an estimate of the fewest tokens', done: this.guess != null },
+        { label: n && !hasMin ? `rebuild the sentence in fewer tokens (your shortest so far is ${entries[0][1]})` : 'rebuild the sentence in the fewest tokens', done: hasMin },
+        { label: hasMin ? 'rebuild it a longer way that reads the same (try splitting a word)' : 'rebuild it a longer way', done: hasLonger },
+        { label: 'estimate the German sentence\'s token count, below', done: this.langGuess != null },
+      ]);
     }
   }
 
@@ -222,7 +241,7 @@ class TokensA extends Explorable {
     this.langCard.hidden = false;
     const toks = cut(OTHER);
     const opts = LANG_OPTS.map(([label, ok], i) => h('button', { type: 'button', 'aria-pressed': String(this.langGuess === i),
-      disabled: this.langGuess != null, onclick: () => { this.langGuess = i; this.renderLang(); this.renderFound(); } }, label));
+      disabled: this.langGuess != null, onclick: () => { this.langGuess = i; this.update(); } }, label));
     this.langCard.replaceChildren(...[
       h('div', { class: 'label' }, 'Same meaning, another language'),
       h('div', { class: 'target' }, spaced(OTHER)),
@@ -239,7 +258,7 @@ class TokensA extends Explorable {
         h('p', { style: { margin: '0.5rem 0 0' } },
           `At one fixed per-token price, the bill follows the count: at an illustrative $${RATE} per million tokens, a million of these sentences would cost $${MIN * RATE} in English and $${toks.length * RATE} in German.`)),
     ].filter(Boolean));
-    if (first) opts[0].focus();
+    if (first && !this.restoring) opts[0].focus();
   }
 }
 

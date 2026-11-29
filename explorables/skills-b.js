@@ -65,6 +65,7 @@ const CLIENTS = [
       ['Under 80 words', r => r.words < 80], ['Defines technical terms', r => !r.undefinedJargon]] },
 ];
 const firstName = c => c.who.split(',')[0];
+const DEBRIEF = 'In this simulation, a few plain sentences read at session start turned a ghostwriter into a coach for three people at once, and one person\'s line had to make room for another\'s. Real instructions steer a model without enforcing anything, so the people the file serves still check what it does.';
 
 class SkillsB extends Explorable {
   static prediction = {
@@ -76,6 +77,11 @@ class SkillsB extends Explorable {
         feedback: 'Right. The file is shown to the agent at session start, so an edit takes effect in the next session (or when you ask the agent to reread it). Some harnesses differ; check yours.' },
     ],
     after: 'Satisfy three people in turn: tick lines in the AGENTS.md, start a new session so the simulated agent loads your edit, and read its reply until every check is met (at Jun\'s turn, estimate the reply\'s length first). The third person needs everyone\'s checks met at once.',
+  };
+
+  static knowledge = {
+    needs: { 'harness-def': 'assumed', 'skills-agentsmd': 'assumed' },
+    teaches: ['skills-agentsmd'],
   };
 
   static literacies = {
@@ -112,11 +118,13 @@ class SkillsB extends Explorable {
   `;
 
   mount(root) {
-    this.cfg = { ...START };
-    this.session = { ...START };
-    this.sessions = 1;
-    this.stage = 0;
-    this.guess = null;  // { said, was }: words estimated by eye vs counted, at Jun's turn
+    // Restored from this.state: ticked lines, what the running session loaded, and where the reader is.
+    const s = this.state;
+    this.cfg = { ...START, ...s.cfg };
+    this.session = { ...START, ...s.session };
+    this.sessions = s.sessions || 1;
+    this.stage = s.stage || 0;
+    this.guess = s.guess || null;  // { said, was }: words estimated by eye vs counted, at Jun's turn
     this.estInput = h('input', { type: 'number', min: 1, step: 1, inputmode: 'numeric', 'aria-label': 'Estimated words in the reply',
       onkeydown: e => { if (e.key === 'Enter') this.lockGuess(); } });
     this.clientBox = h('div', { class: 'card client', 'aria-live': 'polite' });
@@ -125,7 +133,7 @@ class SkillsB extends Explorable {
       h('div', { class: 'name' }, 'bio20l-lab-reports/AGENTS.md (tick a line to keep it in the file)'),
       h('div', { class: 'hd' }, '# Lab report helper for BIO 20L'),
       ...LINES.map(l => {
-        const box = h('input', { type: 'checkbox', checked: !!this.cfg[l.id], onchange: () => { this.cfg[l.id] = box.checked; this.render(); } });
+        const box = h('input', { type: 'checkbox', checked: !!this.cfg[l.id], onchange: () => { this.cfg[l.id] = box.checked; this.persist(); this.render(); } });
         this.boxes[l.id] = box;
         return h('label', {}, box, h('span', {}, `- ${l.text}`));
       }));
@@ -133,11 +141,18 @@ class SkillsB extends Explorable {
     this.chat = h('div', { class: 'chat', 'aria-live': 'polite' });
     root.append(this.clientBox, file, this.staleBox, this.chat);
     this.render();
+    if (this.stage >= CLIENTS.length) this.complete(DEBRIEF);
+  }
+
+  persist() {
+    Object.assign(this.state, { cfg: this.cfg, session: this.session, sessions: this.sessions, stage: this.stage, guess: this.guess });
+    this.save();
   }
 
   newSession() {
     this.session = { ...this.cfg };
     this.sessions++;
+    this.persist();
     this.render();
   }
 
@@ -145,6 +160,7 @@ class SkillsB extends Explorable {
     const n = Math.round(Number(this.estInput.value));
     if (!(n >= 1)) { this.estInput.focus(); return; }
     this.guess = { said: n, was: reply(this.session).words };
+    this.persist();
     this.render();
   }
 
@@ -161,9 +177,8 @@ class SkillsB extends Explorable {
 
   next() {
     this.stage++;
-    if (this.stage >= CLIENTS.length) {
-      this.complete('In this simulation, a few plain sentences read at session start turned a ghostwriter into a coach for three people at once, and one person\'s line had to make room for another\'s. Real instructions steer a model without enforcing anything, so the people the file serves still check what it does.');
-    }
+    this.persist();
+    if (this.stage >= CLIENTS.length) this.complete(DEBRIEF);
     this.render();
   }
 

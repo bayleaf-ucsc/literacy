@@ -42,6 +42,11 @@ class CachingB extends Explorable {
     after: `Play out all ${DAYS} days, match each part of the story to its agent version, then run the agent's session to turn ${AGENT.end}, guessing its cached share at turn ${AGENT.guessAt}.`,
   };
 
+  static knowledge = {
+    needs: { 'cache-def': 'assumed', 'agent-model-call-rereads': 'assumed', 'cache-turn': 'taught-here' },
+    teaches: ['cache-quadratic', 'cache-def', 'cache-prologue-callback'],
+  };
+
   static literacies = {
     read: 'You read two readers\' page counts and an agent\'s itemized receipt as the same story.',
     write: 'You write the analogy yourself, mapping each part of the story onto its agent version.',
@@ -79,7 +84,10 @@ class CachingB extends Explorable {
   `;
 
   mount(root) {
-    this.day = 0; this.matched = false; this.t = 0; this.guessed = false;
+    // Restore the reader's place: days played, picks, turns run, their guess.
+    const st = this.state;
+    this.day = st.day || 0; this.matched = !!st.matched; this.t = st.t || 0;
+    this.guessed = !!st.guessed; this.guessLabel = st.guessLabel;
     this.book = h('section', { class: 'card step' });
     this.mapping = h('section', { class: 'card step' });
     this.receipt = h('section', { class: 'card step' });
@@ -117,19 +125,25 @@ class CachingB extends Explorable {
     if (locked) { this.mapping.replaceChildren(h('h3', {}, '2. Same story, different reader'), h('p', { class: 'muted', style: { margin: 0 } }, 'Finish the eight days first.')); return; }
     if (this.mapping.dataset.built) return;
     this.mapping.dataset.built = '1';
-    const selects = PAIRS.map(([book]) => h('select', { 'aria-label': `In an agent session: ${book}` },
-      h('option', { value: '' }, 'Choose the agent version...'), ...CHOICES.map(c => h('option', { value: c }, c))));
+    const picks = this.state.picks || [];
+    const selects = PAIRS.map(([book], i) => h('select', { 'aria-label': `In an agent session: ${book}`, onchange: () => {
+      this.state.picks = selects.map(s => s.value); this.save();
+    } }, h('option', { value: '' }, 'Choose the agent version...'), ...CHOICES.map(c => h('option', { value: c, selected: c === picks[i] }, c))));
     const fb = h('p', { 'aria-live': 'polite', style: { margin: '0.4rem 0 0' } });
+    const settle = () => {
+      check.disabled = true; selects.forEach((s, i) => { s.value = PAIRS[i][1]; s.dataset.state = 'right'; s.disabled = true; });
+      fb.replaceChildren(h('span', { class: 'ok' }, 'All four match. '),
+        'One difference: the bookmarker remembers the gist, but an ideal cache keeps the model\'s exact processed version of every token, so nothing is lost by not re-reading. Real caches expire or get evicted, and then the model does re-read.');
+    };
     const check = h('button', { type: 'button', class: 'primary', onclick: () => {
       let right = 0;
       selects.forEach((s, i) => { const ok = s.value === PAIRS[i][1]; s.dataset.state = s.value ? (ok ? 'right' : 'wrong') : ''; right += ok; });
       if (right === PAIRS.length) {
-        this.matched = true; check.disabled = true; selects.forEach(s => { s.disabled = true; });
-        fb.replaceChildren(h('span', { class: 'ok' }, 'All four match. '),
-          'One difference: the bookmarker remembers the gist, but an ideal cache keeps the model\'s exact processed version of every token, so nothing is lost by not re-reading. Real caches expire or get evicted, and then the model does re-read.');
+        this.matched = true; settle();
         this.renderReceipt(); this.report();
       } else fb.replaceChildren(h('span', { class: 'no' }, `${right} of ${PAIRS.length} right. `), 'Red borders mark the mismatches.');
     } }, 'Check');
+    if (this.matched) settle();
     this.mapping.replaceChildren(h('h3', {}, '2. Same story, different reader'),
       h('p', { style: { margin: '0 0 0.5rem' } }, 'Now the reader is a model in an agent session. Match each part of the story to its agent version.'),
       h('div', { class: 'match' }, ...PAIRS.map(([book], i) => h('label', {}, h('span', {}, book), selects[i]))),
@@ -162,7 +176,7 @@ class CachingB extends Explorable {
       `By turn ${AGENT.end}, ${Math.round(share * 100)}% of all tokens are cached re-reads. An ideal cache cut the bill from ${fmt.usd(tot.uncached)} to ${fmt.usd(tot.cost)}. Most of the tokens on this receipt are the model re-reading.`));
 
     this.receipt.replaceChildren(...[h('h3', {}, '3. The agent\'s receipt'),
-      h('p', { style: { margin: '0 0 0.5rem' } }, `The session starts with ${num(AGENT.start)} tokens of instructions and files. Each turn adds ${num(AGENT.perTurn)} new tokens and the model writes ${AGENT.out}.`),
+      h('p', { style: { margin: '0 0 0.5rem' } }, `Here a turn is one model call; one request from a person can take several. The session starts with ${num(AGENT.start)} tokens of instructions and files. Each turn adds ${num(AGENT.perTurn)} new tokens and the model writes ${AGENT.out}.`),
       rows.length ? h('div', { style: { overflowX: 'auto' } }, h('table', {},
         h('thead', {}, h('tr', {}, h('th', {}, 'turn'), h('th', {}, 'cached'), h('th', {}, 'fresh'), h('th', {}, 'output'), h('th', {}, 'cost'))),
         h('tbody', {}, ...shown.map(tr)))) : null,
@@ -192,17 +206,15 @@ class CachingB extends Explorable {
   }
 
   report() {
-    const done = (this.day >= DAYS) + this.matched + (this.t >= AGENT.end);
-    if (done === 3) this.complete('Re-reads of a growing context are most of the tokens in this agent session; an ideal cache keeps the model\'s place, so those re-reads become the cheapest tokens on the bill.');
-    else {
-      const left = [
-        this.day < DAYS && (this.day ? `play out the ${DAYS} days (day ${this.day} so far)` : `play out the ${DAYS} days`),
-        !this.matched && 'match the story to the agent',
-        this.t < AGENT.end && (this.t < AGENT.guessAt ? `run the agent's session to turn ${AGENT.guessAt}, guess, then jump to turn ${AGENT.end}`
-          : !this.guessed ? `guess the cached share at turn ${AGENT.end}, then jump there` : `jump to turn ${AGENT.end}`),
-      ].filter(Boolean);
-      this.progress(done, 3, left.join('; ') + '.');
-    }
+    const { day, matched, t, guessed, guessLabel } = this;
+    Object.assign(this.state, { day, matched, t, guessed, guessLabel }); this.save();
+    if (day >= DAYS && matched && t >= AGENT.end) this.complete('Re-reads of a growing context are most of the tokens in this agent session; an ideal cache keeps the model\'s place, so those re-reads become the cheapest tokens on the bill.');
+    else this.steps([
+      { label: day ? `play out the ${DAYS} days (day ${day} so far)` : `play out the ${DAYS} days`, done: day >= DAYS },
+      { label: 'match the story to the agent', done: matched },
+      { label: t < AGENT.guessAt ? `run the agent's session to turn ${AGENT.guessAt}, guess, then jump to turn ${AGENT.end}`
+        : !guessed ? `guess the cached share at turn ${AGENT.end}, then jump there` : `jump to turn ${AGENT.end}`, done: t >= AGENT.end },
+    ]);
   }
 }
 

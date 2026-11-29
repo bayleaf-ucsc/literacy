@@ -71,7 +71,8 @@ Home, End or PageUp/PageDown keys); "lost keyboard focus" errors (retry).
 
 ## Knowledge tracing (when your prompt gives you a seed)
 The orchestrator may seed you with the knowledge components (KCs) your scene
-demands, each known / shaky / unknown / forgotten for a reader arriving in order.
+demands, each known / shaky / unknown / forgotten for a reader arriving in order
+(from `node scripts/kt.mjs --seeds <scene>`; glosses are in `js/kcs.js`).
 Play the persona as that state: a forgotten KC is one you do not know. Log one ledger
 line whenever a KC is taught, practised, demanded, revised or contradicted:
 `step N | KC | before -> after | trigger (exact UI text)`. Log every moment of doubt

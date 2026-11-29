@@ -55,6 +55,11 @@ class HarnessA extends Explorable {
     after: 'Estimate the computer-use calls, then step through all six moments. At moment 5, rate each harness and write the missing log line for the bash call at moment 3; moment 6 unlocks once moments 1 to 5 are visited and those are done.',
   };
 
+  static knowledge = {
+    needs: { 'harness-def': 'assumed', 'harness-bash-power': 'assumed', 'harness-legibility': 'assumed', 'agent-toolcall-is-text': 'cue' },
+    teaches: ['harness-legibility', 'harness-bash-power'],
+  };
+
   static literacies = {
     read: 'You read three transcripts of the same task and judge how well you could follow each.',
     write: 'You write the plain-language log line that the bash agent’s most cryptic call never gave you.',
@@ -91,19 +96,20 @@ class HarnessA extends Explorable {
   `;
 
   mount(root) {
-    this.phase = 0;
-    this.visited = new Set([0]);
-    this.rated = {};
-    this.guess = null;   // estimated computer-use calls by the reply
-    this.logLine = null; // the learner's plain-language gloss of a bash call
+    const st = this.state;
+    this.phase = st.phase ?? 0;
+    this.visited = new Set(st.visited ?? [0]);
+    this.rated = st.rated ?? {};
+    this.guess = st.guess ?? null;     // estimated computer-use calls by the reply
+    this.logLine = st.logLine ?? null; // the learner's plain-language gloss of a bash call
     // The whole track (six moments) shows from the start; moment 6 stays locked
     // until moments 1-5 are visited, every harness is rated and the log line written.
-    this.slider = h('input', { type: 'range', id: 't', min: 0, max: 5, step: 1, value: 0, disabled: true,
+    this.slider = h('input', { type: 'range', id: 't', min: 0, max: 5, step: 1, value: this.phase, disabled: this.guess == null,
       oninput: e => {
         let v = +e.target.value;
         this.bounced = v === 5 && !this.unlocked();
         if (this.bounced) { v = 4; e.target.value = 4; }
-        this.phase = v; this.visited.add(v); this.render();
+        this.phase = v; this.visited.add(v); this.persist(); this.render();
       } });
     this.phaseLabel = h('span', { class: 'phase', 'aria-live': 'polite' });
     this.track = h('ol', { class: 'track', 'aria-label': 'Moments' });
@@ -112,7 +118,9 @@ class HarnessA extends Explorable {
     this.estInput = h('input', { type: 'number', min: 1, max: 99, step: 1, inputmode: 'numeric', 'aria-label': 'Estimated computer-use calls',
       onkeydown: e => { if (e.key === 'Enter') this.lockGuess(); } });
     this.est = h('div', { class: 'est', 'aria-live': 'polite' });
-    this.glossInput = h('textarea', { rows: 2, 'aria-label': 'Your plain-language log line for moment 3', placeholder: 'For example: Looked in each matching file for ...' });
+    this.glossInput = h('textarea', { rows: 2, 'aria-label': 'Your plain-language log line for moment 3', placeholder: 'For example: Looked in each matching file for ...',
+      oninput: () => { this.state.draft = this.glossInput.value; this.save(); } });
+    this.glossInput.value = st.draft ?? '';
     this.gloss = h('div', { class: 'gloss' });
     root.append(
       h('p', { class: 'muted', style: { margin: '0 0 0.4rem', fontSize: '0.85rem' } },
@@ -120,6 +128,12 @@ class HarnessA extends Explorable {
       this.est,
       h('label', { for: 't' }, 'Moment: ', this.phaseLabel), this.slider, this.track, this.lanes, this.gloss, this.self);
     this.render();
+  }
+
+  // The reader's choices, saved so a reload returns to the same moment.
+  persist() {
+    Object.assign(this.state, { phase: this.phase, visited: [...this.visited], rated: this.rated, guess: this.guess, logLine: this.logLine });
+    this.save();
   }
 
   unlocked() {
@@ -131,6 +145,7 @@ class HarnessA extends Explorable {
     if (!(n >= 1)) { this.estInput.focus(); return; }
     this.guess = n;
     this.slider.disabled = false;
+    this.persist();
     this.render();
     this.slider.focus();
   }
@@ -139,6 +154,7 @@ class HarnessA extends Explorable {
     const t = this.glossInput.value.trim();
     if (t.split(/\s+/).length < 3) { this.glossInput.focus(); return; }
     this.logLine = t;
+    this.persist();
     this.render();
   }
 
@@ -146,6 +162,7 @@ class HarnessA extends Explorable {
     const calls = id => LANES.find(L => L.id === id).phases.slice(0, 5).flat().length;
     if (this.guess == null) {
       this.est.replaceChildren(h('div', { class: 'card' },
+        this.cue('agent-toolcall-is-text'),
         h('p', { style: { margin: '0 0 0.3rem' } }, `By the reply (moment 5), the named-tools agent makes ${calls('named')} calls. Roughly how many will the computer-use agent make?`),
         h('div', { class: 'row' }, this.estInput, h('button', { type: 'button', onclick: () => this.lockGuess() }, 'Lock in and start'))));
     } else if (this.phase >= 4) {
@@ -192,7 +209,7 @@ class HarnessA extends Explorable {
         h('div', { class: 'stats num' }, `So far: ${upto.length} call${upto.length === 1 ? '' : 's'}, about ${Math.round(chars / 4)} tokens of calls (rough)`),
         p >= 4 ? h('div', { class: 'rate', role: 'group', 'aria-label': `How well could you follow ${L.name}?` },
           ...RATINGS.map((r, i) => h('button', { type: 'button', 'data-key': `${L.id}-${i}`, 'aria-pressed': String(rated === i),
-            onclick: () => { this.rated[L.id] = i; this.render(); } }, r))) : null,
+            onclick: () => { this.rated[L.id] = i; this.persist(); this.render(); } }, r))) : null,
         rated != null ? h('div', {},
           h('div', { class: 'stats' }, `Calls whose name says what they do (the author’s rough call, not a check on your rating): ${plain} of ${upto.length}`),
           h('div', { class: 'meter', 'aria-hidden': 'true' }, h('div', { style: { width: `${100 * plain / upto.length}%` } }))) : null);
@@ -211,18 +228,16 @@ class HarnessA extends Explorable {
         'This named-tools harness has no tool that runs code, so its agent can only use the list its builder gave it. The computer-use agent repeats its clicks; it could open a terminal, which is bash by way of the screen.'));
     }
 
-    const done = this.visited.size + Object.keys(this.rated).length + (this.guess != null) + (this.logLine != null);
     if (this.visited.has(5)) {
       this.complete('In these transcripts, each harness set what its agent could touch and how easily you could follow it; given a shell, the agent added a command of its own.');
     } else {
-      const todo = [
-        this.guess == null && 'estimate the computer-use calls',
-        unseen.length && `visit moment${unseen.length === 1 ? '' : 's'} ${unseen.map(i => i + 1).join(', ')}`,
-        unrated.length && `at moment 5, rate ${unrated.join(', ')}`,
-        this.logLine == null && 'write the log line for the bash call at moment 3 (it appears once you rate Bash only)',
-        'move to moment 6',
-      ].filter(Boolean).join('; ');
-      this.progress(done, 11, todo[0].toUpperCase() + todo.slice(1) + '.');
+      this.steps([
+        { label: 'estimate the computer-use calls', done: this.guess != null },
+        { label: `visit moment${unseen.length === 1 ? '' : 's'} ${unseen.map(i => i + 1).join(', ')}`, done: !unseen.length },
+        { label: `at moment 5, rate ${unrated.join(', ')}`, done: !unrated.length },
+        { label: 'write the log line for the bash call at moment 3 (it appears once you rate Bash only)', done: this.logLine != null },
+        { label: 'move to moment 6', done: false },
+      ]);
     }
   }
 }

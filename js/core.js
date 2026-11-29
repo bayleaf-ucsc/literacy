@@ -118,6 +118,15 @@ function literacyExplanations(lits = {}) {
   return el('div', {}, row, detail);
 }
 
+// ---- ?kt: an author's view of what each explorable needs and teaches ------
+// The full ledger (taught where, decayed or not) comes from scripts/kt.mjs.
+const KT = new URLSearchParams(location.search).has('kt');
+function knowledgeView(k) {
+  if (!k) return el('p', { class: 'lit-kt' }, 'knowledge: not declared');
+  const needs = Object.entries(k.needs || {}).map(([id, how]) => `${id} (${how})`).join(', ') || 'none';
+  return el('p', { class: 'lit-kt' }, `needs: ${needs}. teaches: ${(k.teaches || []).join(', ') || 'none'}.`);
+}
+
 // ---- <lit-predict> -------------------------------------------------------
 // Inline prediction defined in markup:
 //   <lit-predict question="...">
@@ -192,21 +201,28 @@ class LitExplore extends HTMLElement {
     }
     const Ctor = customElements.get(tag);
     this.card.querySelector('.label').after(literacyExplanations(Ctor?.literacies));
+    if (KT && Ctor) this.card.querySelector('.label').after(knowledgeView(Ctor.knowledge));
     const mount = () => {
       const x = document.createElement(tag);
+      // Work state persists beside the rest of the reader's progress, so
+      // "forget my progress" forgets it too.
+      const stateKey = `${this.key}:${tag}:state`;
+      x.store = { get: () => progress.get(stateKey), set: v => progress.set(stateKey, v) };
       x.addEventListener('lit-progress', e => {
         if (this.done) return;
         const { done, total, note } = e.detail || {};
-        status.textContent = note || (total ? `${done} of ${total}` : '');
+        const left = note || (total ? `${done} of ${total}` : '');
+        // Real text, not CSS content: every reader and tool should get the label.
+        status.replaceChildren(...(left ? [el('strong', {}, 'Left to do: '), left] : []));
       });
       x.addEventListener('lit-complete', e => {
         status.setAttribute('data-done', '');
-        status.textContent = e.detail?.note || 'Worked. You can continue.';
+        status.replaceChildren(el('strong', {}, 'Done: '), e.detail?.note || 'Worked. You can continue.');
         if (!this.done) { this.done = true; progress.set(`${this.key}:done`, true); }
         this.dispatchEvent(new CustomEvent('lit-worked', { bubbles: true }));
       });
       stage.replaceChildren(x);
-      if (this.done) { status.setAttribute('data-done', ''); status.textContent = 'Already worked. Explore again as you like.'; }
+      if (this.done) { status.setAttribute('data-done', ''); status.replaceChildren(el('strong', {}, 'Done: '), 'Already worked. Explore again as you like.'); }
     };
     if (Ctor?.prediction) {
       const gate = el('div');

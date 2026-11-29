@@ -86,6 +86,15 @@ class AgentsB extends Explorable {
     after: 'Estimate one number, then step through the trace. Your screen is on the left (or on top); the model\'s context is beside it.',
   };
 
+  static knowledge = {
+    needs: {
+      'tok-def': 'assumed', 'agent-model-call-rereads': 'assumed', 'agent-hidden-preamble': 'assumed',
+      'agent-toolcall-is-text': 'assumed', 'agent-who-executes': 'assumed', 'agent-def': 'assumed',
+      'agent-approval-policy': 'taught-here',
+    },
+    teaches: ['agent-model-call-rereads', 'agent-who-executes', 'agent-def', 'agent-approval-policy'],
+  };
+
   static literacies = {
     read: 'You read a trace block by block, comparing your screen with what the model processes.',
     write: 'You write the agent\'s approval policy (run freely, ask first, or never), then replay the request under it, approving or refusing as it asks.',
@@ -132,9 +141,12 @@ class AgentsB extends Explorable {
   `;
 
   mount(root) {
-    this.shown = 0; this.solved = new Set();
-    this.guess = null; this.policy = ACTIONS.map(() => ''); this.policyDone = false;
-    this.replay = null; this.replayDone = false;
+    // Restore saved work: the estimate, how far through the trace, which
+    // checkpoints are answered, the policy and any replay under way.
+    const s = this.state;
+    this.shown = s.shown || 0; this.solved = new Set((s.solved || []).map(i => TRACE[i]));
+    this.guess = s.guess ?? null; this.policy = s.policy || ACTIONS.map(() => '');
+    this.replay = s.replay || null; this.replayDone = !!s.replayDone;
     this.counters = h('div', { class: 'counters', 'aria-live': 'polite' });
     this.screen = h('div', { class: 'screen' });
     this.ctx = h('div', { class: 'ctx' });
@@ -161,6 +173,31 @@ class AgentsB extends Explorable {
       if (s.kind === 'reply') seen += s.tokens;
     }
     return { read, written, seen, calls };
+  }
+
+  get policyDone() { return this.policy.every(p => p); }
+
+  persist() {
+    Object.assign(this.state, {
+      shown: this.shown, solved: [...this.solved].map(st => TRACE.indexOf(st)), guess: this.guess,
+      policy: this.policy, replay: this.replay, replayDone: this.replayDone,
+    });
+    this.save();
+  }
+
+  // What is left, in order: estimate, the trace and its checkpoints, the policy, the replay.
+  report() {
+    this.persist();
+    const last = TRACE[this.shown - 1], left = ASKS - this.solved.size;
+    const stepping = last?.ask && !this.solved.has(last) ? 'answer the checkpoint below'
+      : `step through the trace (block ${this.shown} of ${TRACE.length}${left ? `, ${left} more ${left === 1 ? 'checkpoint' : 'checkpoints'} on the way` : ''})`;
+    const todo = ACTIONS.filter((a, i) => !this.policy[i]).map(a => a.name).join(', ');
+    this.steps([
+      { label: 'make your estimate', done: this.guess != null },
+      { label: this.shown === 0 ? 'send the request and step through the trace' : stepping, done: this.shown === TRACE.length && left === 0 },
+      { label: this.shown === TRACE.length ? `write the approval policy (still to choose: ${todo})` : 'write the approval policy', done: this.policyDone },
+      { label: this.replay && !this.replay.done ? 'answer the agent\'s request in the replay (Approve or Refuse)' : 'replay the request under it', done: this.replayDone },
+    ]);
   }
 
   render() {
@@ -194,7 +231,7 @@ class AgentsB extends Explorable {
     this.ctx.scrollTop = this.ctx.scrollHeight;
 
     const last = visible.at(-1);
-    if (this.guess == null) { this.controls.replaceChildren(this.estimateCard()); this.progress(0, ASKS + 3, 'make your estimate; send the request and step through the trace; write the approval policy; replay the request under it.'); return; }
+    if (this.guess == null) { this.controls.replaceChildren(this.estimateCard()); this.report(); return; }
     if (last?.ask && !this.solved.has(last)) this.controls.replaceChildren(this.askCard(last));
     else if (this.shown < TRACE.length) {
       const next = h('button', { type: 'button', class: 'primary', onclick: () => { this.shown++; this.render(); this.focusNext(); } },
@@ -210,20 +247,11 @@ class AgentsB extends Explorable {
       this.finish();
       return;
     }
-    this.progress(1 + this.solved.size, ASKS + 3, this.stepNote());
-  }
-
-  // What is left while stepping: the open checkpoint, or the remaining blocks,
-  // then the policy and its replay.
-  stepNote() {
-    const last = TRACE[this.shown - 1];
-    const left = ASKS - this.solved.size;
-    const now = last?.ask && !this.solved.has(last) ? 'answer the checkpoint below'
-      : `step through the trace (block ${this.shown} of ${TRACE.length}${left ? `, ${left} more ${left === 1 ? 'checkpoint' : 'checkpoints'} on the way` : ''})`;
-    return `${now}; write the approval policy; replay the request under it.`;
+    this.report();
   }
 
   finish() {
+    this.report();
     if (this.replayDone) {
       const r = this.replay, refused = r?.log.includes('no'), blocked = r?.log.includes('never');
       const tail = refused ? ', and what changed, or did not, when you refused one.'
@@ -231,9 +259,6 @@ class AgentsB extends Explorable {
         : '. Try refusing one, or replaying again under a stricter policy, to see where the agent stops.';
       this.complete(`One sentence on your screen stood on four model calls, each re-reading a growing context, and on actions outside the chat. Replaying the request under your own policy showed which of those actions waited for you${tail}`);
     }
-    else if (this.replay && !this.replay.done) this.progress(2 + ASKS, ASKS + 3, 'answer the agent\'s request in the replay (Approve or Refuse).');
-    else if (this.policyDone) this.progress(2 + ASKS, ASKS + 3, 'replay the request under your policy.');
-    else this.progress(1 + ASKS, ASKS + 3, `write the approval policy (still to choose: ${ACTIONS.filter((a, i) => !this.policy[i]).map(a => a.name).join(', ')}); replay the request under it.`);
   }
 
   estimateCard() {
@@ -264,7 +289,7 @@ class AgentsB extends Explorable {
         h('div', { class: 'row', style: { marginTop: '0.5rem' } }, h('button', { type: 'button', class: 'primary', onclick: () => {
           this.replay = { i: 0, log: [] }; this.stepReplay();
         } }, 'Replay the request under my policy')));
-      this.policyDone = true; this.finish();
+      this.finish();
       this.renderReplay();
     };
     const rows = ACTIONS.map((a, i) => h('label', {},
@@ -325,7 +350,7 @@ class AgentsB extends Explorable {
       if (!o.correct) { e.currentTarget.disabled = true; return; }
       opts.querySelectorAll('button').forEach(b => { b.disabled = true; });
       this.solved.add(step);
-      this.progress(1 + this.solved.size, ASKS + 3, this.stepNote());
+      this.report();
       fb.append(h('div', { style: { marginTop: '0.5rem' } }, h('button', { type: 'button', class: 'primary', onclick: () => { this.render(); this.focusNext(); } }, 'Next block')));
       fb.querySelector('button.primary').focus();
     } }, o.label)));

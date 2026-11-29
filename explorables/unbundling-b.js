@@ -101,6 +101,13 @@ class UnbundlingB extends Explorable {
     after: 'You staff the help desk. Estimate the fewest stacks that could serve everyone, then hand each of the five people a stack that works for them with no catch.',
   };
 
+  // Zero retention is first taught in the retention scene, so the provider
+  // fieldset glosses it here before the grad student's case demands it.
+  static knowledge = {
+    needs: { 'unb-three-layers': 'assumed', 'unb-open-weights': 'assumed', 'unb-api-resale': 'assumed', 'ret-zdr': 'taught-here' },
+    teaches: ['unb-fit-to-need'],
+  };
+
   static literacies = {
     read: 'You read five people’s needs and the reason each stack does or does not meet them.',
     write: 'You assemble a client, provider and model for each person and hand it over.',
@@ -132,11 +139,13 @@ class UnbundlingB extends Explorable {
   `;
 
   mount(root) {
-    this.cur = 0;
-    this.stacks = CASES.map(() => ({ client: 'app', provider: 'lab', model: 'closed' }));
-    this.solved = new Set();
-    this.tries = 0;
-    this.guess = null;   // estimated fewest distinct stacks, locked at the first hand-over
+    // Restored from saved work state; see persist().
+    const st = this.state;
+    this.cur = st.cur ?? 0;
+    this.stacks = st.stacks ?? CASES.map(() => ({ client: 'app', provider: 'lab', model: 'closed' }));
+    this.solved = new Set(st.solved);
+    this.tries = st.tries ?? 0;
+    this.guess = st.guess ?? null;   // estimated fewest distinct stacks, locked at the first hand-over
     this.queue = h('div', { class: 'queue', role: 'group', 'aria-label': 'People at the help desk' },
       ...CASES.map((c, i) => h('button', { type: 'button', onclick: () => { this.cur = i; this.result = null; this.render(); } }, c.who)));
     this.ask = h('p', { class: 'ask', 'aria-live': 'polite' });
@@ -149,7 +158,12 @@ class UnbundlingB extends Explorable {
       h('div', { class: 'row' }, this.handOver),
       this.out, this.summary);
     this.render();
-    this.status();
+    this.finishOrStatus();
+  }
+
+  persist() {
+    Object.assign(this.state, { cur: this.cur, stacks: this.stacks, solved: [...this.solved], tries: this.tries, guess: this.guess });
+    this.save();
   }
 
   tryIt() {
@@ -161,6 +175,11 @@ class UnbundlingB extends Explorable {
     this.result = { status, why };
     if (status === 'ok') this.solved.add(this.cur);
     this.render();
+    this.finishOrStatus();
+  }
+
+  finishOrStatus() {
+    this.persist();
     if (this.solved.size === CASES.length) {
       const fewest = this.constructor.FEWEST;
       this.complete(`You estimated ${this.guess}; the fewest is ${fewest}. A campus service with a big model is a sensible new default that serves four of these five, but it cannot fly; that default is a new bundle of sorts, and being able to swap a layer is what kept the researcher from being stuck with it.`);
@@ -170,8 +189,7 @@ class UnbundlingB extends Explorable {
   // Names who is still waiting, so the note never hides behind a count.
   status() {
     if (this.guess == null) return this.progress(0, CASES.length, 'pick an estimate to open the help desk; then help all five people.');
-    const left = CASES.filter((_, i) => !this.solved.has(i)).map(c => c.who.replace(/^A /, 'the '));
-    this.progress(this.solved.size, CASES.length, `hand a stack with no catch to ${left.join(', ')}.`);
+    this.steps(CASES.map((c, i) => ({ label: `hand a stack with no catch to ${c.who.replace(/^A /, 'the ')}`, done: this.solved.has(i) })));
   }
 
   // Fewest distinct stacks that fully work for everyone (2 under these rules).
@@ -198,6 +216,7 @@ class UnbundlingB extends Explorable {
   // Updates in place, so the radio being changed keeps keyboard focus.
   edited() {
     const was = this.solved.delete(this.cur);
+    this.persist();
     this.out.replaceChildren(was ? h('div', { class: 'result' }, 'Changed since you handed it over. Hand it over again to re-check.') : '');
     if (!was) return;
     this.renderEstimate();
@@ -232,6 +251,7 @@ class UnbundlingB extends Explorable {
       h('span', { class: 'tag' }, tags[r.status]), r.why,
       r.status === 'catch' ? ' Try another layer.' : null) : '');
     this.renderSummary();
+    this.persist();
   }
 
   // Once a few are solved, show the stacks side by side so the divergence is visible.

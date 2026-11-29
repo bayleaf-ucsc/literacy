@@ -45,6 +45,16 @@ class HomeA extends Explorable {
     after: 'Estimate a 70B model’s memory, then change the device, precision (try one besides 4-bit) and model until a request has taken all three routes: a tab, localhost and BayLeaf Sealed. Read all three trust roots and name your own; every budget and speed here is a rough rule of thumb, and Pouch is experimental.',
   };
 
+  // The memory arithmetic is from Act I, so param-bits is re-cued at the
+  // estimate; the working room, the fit rule and the page and server budgets
+  // are stated in this exercise's own copy before they are demanded.
+  static knowledge = {
+    needs: { 'param-bits': 'cue', 'param-overhead': 'taught-here', 'param-fit': 'taught-here',
+      'home-browser': 'assumed', 'home-localhost': 'assumed', 'home-pouch-roots': 'assumed',
+      'ret-bayleaf-sealed': 'taught-here' },
+    teaches: ['param-bits', 'param-fit', 'home-memory-budgets', 'home-pouch-roots'],
+  };
+
   static literacies = {
     read: 'You interpret a fit table and a route, and read what each trust root asks you to trust.',
     write: 'You name your own trust roots: the device and software you would actually run a model on.',
@@ -82,10 +92,11 @@ class HomeA extends Explorable {
   `;
 
   mount(root) {
-    this.dev = 2; this.bits = 4; this.model = 8;
-    this.seenRoutes = new Set();
-    this.read = new Set();
-    this.triedBits = false;
+    const s = this.state;
+    this.dev = s.dev ?? 2; this.bits = s.bits ?? 4; this.model = s.model ?? 8;
+    this.seenRoutes = new Set(s.routes || []);
+    this.read = new Set(s.read || []);
+    this.triedBits = !!s.triedBits;
 
     this.devOut = h('span', { class: 'num' });
     this.devInput = h('input', { type: 'range', min: 0, max: DEVICES.length - 1, step: 1, value: this.dev, 'aria-label': 'Device memory',
@@ -100,30 +111,38 @@ class HomeA extends Explorable {
     this.route = h('div', { class: 'card route', 'aria-live': 'polite' });
     this.boxes = ROOTS.map(r => {
       const p = h('p', { hidden: true }, r.text);
-      const btn = h('button', { type: 'button', 'aria-expanded': 'false', 'aria-label': `What do you trust? ${r.root}`, onclick: () => {
-        const open = p.hidden; p.hidden = !open; btn.setAttribute('aria-expanded', String(open));
+      const show = open => {
+        p.hidden = !open; btn.setAttribute('aria-expanded', String(open));
         btn.textContent = open ? 'Hide' : 'What do you trust?';
         btn.setAttribute('aria-label', `${btn.textContent} ${r.root}`);
+      };
+      const btn = h('button', { type: 'button', onclick: () => {
+        const open = p.hidden; show(open);
         if (open) { this.read.add(r.id); this.update(true, false); }
-      } }, 'What do you trust?');
+      } });
+      show(this.read.has(r.id));
       const el = h('div', { class: 'rootbox' }, h('h3', {}, r.root), h('div', { class: 'prov' }, r.provider), btn, p);
       return { id: r.id, el };
     });
 
     // Count: extend the prediction's arithmetic to a bigger model before the table reveals it.
     this.guessed = false;
+    this.guess = s.guess ?? null; // the last estimate checked, in GB
     this.guessIn = h('input', { type: 'text', inputmode: 'decimal', id: 'gb', autocomplete: 'off', placeholder: 'GB',
-      onkeydown: e => { if (e.key === 'Enter') this.checkGuess(); } });
+      value: this.guess ?? '', onkeydown: e => { if (e.key === 'Enter') this.checkGuess(); } });
     this.guessOut = h('p', { class: 'out', 'aria-live': 'polite' });
     const guessBox = h('div', { class: 'card ask' },
       h('label', { for: 'gb' }, h('strong', {}, 'Estimate first: '), 'how many GB does a 70B model need at 4-bit?'),
-      h('p', { class: 'muted', style: 'margin:0 0 .4rem;font-size:.88rem' }, 'Recall from Act I: memory ≈ parameters × bits ÷ 8 bytes, plus about 20% working room.'),
+      this.cue('param-bits'),
+      h('p', { class: 'muted', style: 'margin:0 0 .4rem;font-size:.88rem' }, 'Then add about 20% working room for context and runtime.'),
       h('div', { class: 'row' }, this.guessIn, h('button', { type: 'button', onclick: () => this.checkGuess() }, 'Show the table')),
       this.guessOut);
     // Write: the learner's own trust roots.
     this.named = false;
     this.mineIn = h('input', { type: 'text', id: 'mine', autocomplete: 'off', placeholder: 'e.g. which device, which app',
-      oninput: () => { const ok = this.mineIn.value.trim().split(/\s+/).filter(Boolean).length >= 3; if (ok !== this.named) { this.named = ok; this.update(true, false); } } });
+      oninput: () => { const ok = this.mineIn.value.trim().split(/\s+/).filter(Boolean).length >= 3; if (ok !== this.named) { this.named = ok; this.update(true, false); } else this.keep(); } });
+    this.mineIn.value = s.mine || '';
+    this.named = this.mineIn.value.trim().split(/\s+/).filter(Boolean).length >= 3;
     const mineBox = h('div', { class: 'card ask mine' },
       h('label', { for: 'mine' }, h('strong', {}, 'Name your own trust roots: '), 'what device and software would you run a model on, and so have to trust?'),
       h('div', { class: 'row' }, this.mineIn));
@@ -143,6 +162,13 @@ class HomeA extends Explorable {
       mineBox,
     );
     this.update(false);
+    if (this.guess != null) this.checkGuess();
+  }
+
+  keep() {
+    Object.assign(this.state, { dev: this.dev, bits: this.bits, model: this.model, routes: [...this.seenRoutes],
+      read: [...this.read], triedBits: this.triedBits, guess: this.guess, mine: this.mineIn.value });
+    this.save();
   }
 
   checkGuess() {
@@ -156,6 +182,7 @@ class HomeA extends Explorable {
         ? `A ${d.gb} GB ${d.label} could spare about ${nice(machineBudget(d.gb))} GB for it.`
         : `More than a ${d.gb} GB ${d.label} can spare (about ${nice(machineBudget(d.gb))} GB).`));
     this.guessed = true;
+    this.guess = g;
     this.update(true, false);
   }
 
@@ -197,24 +224,18 @@ class HomeA extends Explorable {
       h('small', { class: 'muted' }, 'This checker picks the nearest route that fits, by memory alone; it does not check runtime support or speed. In Pouch you choose the provider yourself.'));
     this.boxes.forEach(bx => bx.el.toggleAttribute('data-active', bx.id === route));
 
-    const done = this.seenRoutes.size + this.read.size + (this.triedBits ? 1 : 0) + (this.guessed ? 1 : 0) + (this.named ? 1 : 0);
-    const total = 9;
+    this.keep();
     const ROUTE_NAMES = { browser: 'tab', machine: 'localhost', bayleaf: 'BayLeaf Sealed' };
-    const routesLeft = ROOTS.filter(x => !this.seenRoutes.has(x.id)).map(x => ROUTE_NAMES[x.id]);
-    const rootsLeft = ROOTS.filter(x => !this.read.has(x.id)).map(x => x.root.toLowerCase().replace(/^bayleaf/, 'BayLeaf'));
-    const left = [
-      !this.guessed && 'estimate the 70B memory',
-      routesLeft.length && `reach the ${routesLeft.join(', ')} route${routesLeft.length > 1 ? 's' : ''}`,
-      rootsLeft.length && `read what you trust under ${rootsLeft.join(', ')}`,
-      !this.triedBits && 'try a precision besides 4-bit',
-      !this.named && 'name your own trust roots',
-    ].filter(Boolean);
-    if (done === total) {
+    const steps = [
+      { label: 'estimate the 70B memory', done: this.guessed },
+      ...ROOTS.map(x => ({ label: `reach the ${ROUTE_NAMES[x.id]} route`, done: this.seenRoutes.has(x.id) })),
+      ...ROOTS.map(x => ({ label: `read what you trust under ${x.root.toLowerCase().replace(/^bayleaf/, 'BayLeaf')}`, done: this.read.has(x.id) })),
+      { label: 'try a precision besides 4-bit', done: this.triedBits },
+      { label: 'name your own trust roots', done: this.named },
+    ];
+    if (steps.every(x => x.done)) {
       this.complete('By this rough memory check, a model that fits can run on your own device, though you still trust the page or server software you run it with; for what does not fit, a smaller model may be enough, or you can choose a provider built so it cannot read you.');
-    } else {
-      const s = left.join('; ');
-      this.progress(done, total, s[0].toUpperCase() + s.slice(1) + '.');
-    }
+    } else this.steps(steps);
   }
 }
 

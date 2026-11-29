@@ -56,6 +56,17 @@ class ParametersM extends Explorable {
     after: 'Lock in a guess of how much text a phone-sized model is trained on; then, using the instrument, put each of six models on the smallest device that holds it, and solve that shelf at two precisions.',
   };
 
+  // Everything needed is taught in this scene's lesson, just above; fitting is
+  // taught by the prediction's feedback and practised on the shelf.
+  static knowledge = {
+    needs: {
+      'tok-def': 'assumed', 'param-def': 'assumed', 'param-bytes': 'assumed', 'param-bits': 'assumed',
+      'param-overhead': 'assumed', 'param-20x': 'assumed', 'param-words-per-token': 'assumed',
+      'param-pages': 'assumed', 'param-fit': 'taught-here',
+    },
+    teaches: ['param-fit', 'param-bits', 'param-overhead'],
+  };
+
   static literacies = {
     read: 'Read the chain from memory to parameters to pages, and each model\'s size, to judge where it can live.',
     write: 'Compose a shelf: place six models on devices and revise it when the precision changes.',
@@ -94,14 +105,16 @@ class ParametersM extends Explorable {
   `;
 
   mount(root) {
-    this.gb = 4; this.bits = 4; this.ratio = 20;
-    this.guessPos = 12; this.guessed = false;
-    this.solved = new Set(); this.place = {}; this.selected = null; this.checked = false;
+    // Restore the reader's choices from a previous visit, if any.
+    const s = this.state;
+    this.gb = s.gb ?? 4; this.bits = s.bits ?? 4; this.ratio = s.ratio ?? 20;
+    this.guessPos = s.guessPos ?? 12; this.guessed = !!s.guessed;
+    this.solved = new Set(s.solved || []); this.place = { ...s.place }; this.selected = null; this.checked = !!s.checked;
 
     // 1. Count: estimate before the reveal.
     this.guessVal = h('span', { class: 'num' });
     this.guess = h('input', { type: 'range', min: 0, max: G_STEPS, step: 1, value: this.guessPos, 'aria-label': 'Your guess, pages, log scale',
-      oninput: () => { this.guessPos = +this.guess.value; this.showGuess(); } });
+      oninput: () => { this.guessPos = +this.guess.value; this.showGuess(); this.keep(); } });
     this.lockBtn = h('button', { type: 'button', class: 'primary', onclick: () => this.lock() }, 'Lock in my guess');
     this.reveal = h('p', { class: 'msg', 'aria-live': 'polite' });
 
@@ -162,7 +175,16 @@ class ParametersM extends Explorable {
       this.tool);
     this.showGuess();
     this.setMem(this.gb); this.setRatio(this.ratio);
+    if (this.guessed) this.lock(true);
     this.render();
+  }
+
+  keep() {
+    Object.assign(this.state, {
+      gb: this.gb, bits: this.bits, ratio: this.ratio, guessPos: this.guessPos, guessed: this.guessed,
+      solved: [...this.solved], place: this.place, checked: this.checked,
+    });
+    this.save();
   }
 
   guessValue() { return Math.pow(10, G_LO + this.guessPos / 4); }
@@ -172,7 +194,7 @@ class ParametersM extends Explorable {
     this.guess.setAttribute('aria-valuetext', this.guessVal.textContent);
   }
 
-  lock() {
+  lock(restoring = false) {
     const g = this.guessValue(), f = ANSWER / g;
     this.guessed = true; this.guess.disabled = true; this.lockBtn.disabled = true;
     const off = f >= 1 ? f : 1 / f;
@@ -181,6 +203,8 @@ class ParametersM extends Explorable {
     this.reveal.textContent = `Rough answer under these assumptions: about ${rough(ANSWER)} page equivalents of training text (4 GB ÷ 1.2 assumed working room ÷ half a byte = about 6.7 billion parameters, × 20 tokens × 0.75 words ÷ 1,000). ${verdict} A real phone often leaves less memory free than this assumes. The instrument below starts on that phone.`;
     this.reveal.className = `msg ${off < 3 ? 'good' : ''}`;
     this.tool.hidden = false;
+    if (restoring) return;
+    this.keep();
     this.report();
     this.mem.focus();
   }
@@ -191,7 +215,7 @@ class ParametersM extends Explorable {
     else if (fromSlider) gb = gb < 10 ? nice(gb) : Math.round(gb);
     this.gb = gb;
     if (!fromSlider || near) this.mem.value = toPos(gb, GB_LO, GB_HI);
-    this.update();
+    this.update(); this.keep();
   }
 
   setBits(b) {
@@ -206,7 +230,7 @@ class ParametersM extends Explorable {
   setRatio(r) {
     this.ratio = Math.abs(r - R_LO) < 1.5 ? R_LO : nice(r);
     this.rat.value = toPos(this.ratio, R_LO, R_HI);
-    this.update();
+    this.update(); this.keep();
   }
 
   update() {
@@ -302,34 +326,32 @@ class ParametersM extends Explorable {
     }
     this.checkBtn.disabled = unplaced.length > 0;
     this.bitsNote.textContent = `Shelving at ${this.bits}-bit. Solved: ${this.solved.size} of ${ROUNDS}${this.solved.size ? ` (${[...this.solved].map(b => `${b}-bit`).join(', ')})` : ''}.`;
+    this.keep();
     this.report();
   }
 
-  // What remains, named concretely, for the shell's "Left to do" line.
-  todo() {
+  // The next shelf action, named concretely, for the shell's "Left to do" line.
+  next() {
     const b = `${this.bits}-bit`;
     const unplaced = MODELS.filter(m => !this.place[m.id]).map(m => m.id);
-    const steps = [];
-    if (this.solved.has(this.bits)) steps.push('switch bits in the instrument and fix the shelf at a second precision');
-    else {
-      if (unplaced.length) steps.push(`shelve ${unplaced.join(', ')} at ${b}, then press Check`);
-      else if (this.checked) steps.push(`move the misplaced models at ${b} and press Check again`);
-      else steps.push(`press Check at ${b}`);
-      if (!this.solved.size) steps.push('then solve the shelf at a second precision');
-    }
-    return `${steps.join('; ')}.`;
+    if (!this.guessed) return 'shelve six models on the smallest devices that hold them';
+    if (this.solved.has(this.bits)) return 'switch bits in the instrument and fix the shelf at a second precision';
+    if (unplaced.length) return `shelve ${unplaced.join(', ')} at ${b}, then press Check`;
+    if (this.checked) return `move the misplaced models at ${b} and press Check again`;
+    return `press Check at ${b}`;
   }
 
   report() {
     if (!this.bitsNote) return;
-    const done = (this.guessed ? 1 : 0) + this.solved.size;
-    const total = 1 + ROUNDS;
-    if (done === total) {
+    if (this.guessed && this.solved.size === ROUNDS) {
       this.complete('Under these assumptions, a model sized to fill a phone\'s memory implies training text on the order of a hundred million page equivalents (repeats counted, not distinct books or what it can recall); halving the bits per parameter can move a model down a whole device, and the largest here fit none of these four. Fitting in memory is only the first question: speed, licensing, and who helps you run it come next.');
     } else {
-      this.progress(done, total, this.guessed
-        ? this.todo()
-        : 'lock in your page estimate to unlock the instrument; then shelve six models at two precisions.');
+      const first = this.solved.size === 0;
+      this.steps([
+        { label: 'lock in your page estimate to unlock the instrument', done: this.guessed },
+        { label: this.next(), done: !first },
+        { label: first ? 'then solve the shelf at a second precision' : this.next(), done: this.solved.size >= ROUNDS },
+      ]);
     }
   }
 }

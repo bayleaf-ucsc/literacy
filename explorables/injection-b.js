@@ -102,6 +102,15 @@ class InjectionB extends Explorable {
     after: 'Guess, then audit three skills: flag every line that could act against you (some files may have none), give each a verdict, and fix what can be fixed, keeping the edited line\'s job. Then review anything you missed.',
   };
 
+  // Unread code is taught by the audit results before the rewrite demands it.
+  static knowledge = {
+    needs: {
+      'inj-skill-from-url': 'assumed', 'inj-audit-skill': 'assumed', 'inj-trifecta': 'assumed', 'inj-least-privilege': 'assumed',
+      'inj-fetch-exfil': 'assumed', 'skills-description': 'cue', 'inj-unread-code': 'taught-here',
+    },
+    teaches: ['inj-audit-skill', 'inj-unread-code'],
+  };
+
   static css = `
     .tabs { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-bottom: 0.5rem; }
     .tabs button[aria-pressed=true] { border-color: var(--lit-work); box-shadow: inset 0 0 0 1px var(--lit-work); }
@@ -135,14 +144,30 @@ class InjectionB extends Explorable {
   `;
 
   mount(root) {
-    this.i = 0;
-    this.state = SKILLS.map(() => ({ flags: new Set(), verdict: null, done: false, rewrite: null }));
-    this.guess = null;
+    // Work state, saved on every render: the open file, the guess, each audit
+    // (flagged line indices, verdict, submitted, rewrite) and the miss review.
+    const s = this.state;
+    this.i = s.i || 0;
+    this.audits = SKILLS.map((_, i) => {
+      const a = s.audits?.[i] || {};
+      return { flags: new Set(a.flags || []), verdict: a.verdict ?? null, done: !!a.done, rewrite: a.rewrite ?? null };
+    });
+    this.guess = s.guess ?? null;
+    this.reviewedMisses = !!s.reviewedMisses;
     this.guessBox = h('div', { class: 'card guess', 'aria-live': 'polite', style: { marginBottom: '0.5rem' } });
     this.tabs = h('div', { class: 'tabs', role: 'group', 'aria-label': 'Skills to audit' });
     this.panel = h('div', { class: 'card' });
-    root.append(h('p', { style: { marginTop: 0 } }, 'Your agent wants to install three skills found online. Read each before it does. ', h('span', { class: 'muted' }, '(Invented files; select lines to flag them.)')), this.guessBox, this.tabs, this.panel);
+    root.append(h('p', { style: { marginTop: 0 } }, 'Your agent wants to install three skills found online. Read each before it does. ', h('span', { class: 'muted' }, '(Invented files; select lines to flag them.)')),
+      this.cue('skills-description'), this.guessBox, this.tabs, this.panel);
     this.render();
+  }
+
+  persist() {
+    Object.assign(this.state, {
+      i: this.i, guess: this.guess, reviewedMisses: !!this.reviewedMisses,
+      audits: this.audits.map(a => ({ flags: [...a.flags], verdict: a.verdict, done: a.done, rewrite: a.rewrite })),
+    });
+    this.save();
   }
 
   renderGuess() {
@@ -153,27 +178,41 @@ class InjectionB extends Explorable {
           [0, 1, 2, 3, 4, 5, 6, 7, 8].map(n => h('button', { type: 'button', onclick: () => { this.guess = n; this.render(); } }, String(n)))));
       return;
     }
-    const done = this.state.every(s => s.done), off = Math.abs(this.guess - RISKY);
+    const done = this.audits.every(s => s.done), off = Math.abs(this.guess - RISKY);
     this.guessBox.replaceChildren(h('div', {}, `Your guess: ${this.guess} of ${TOTAL_LINES}. `,
       done ? h('span', {}, h('strong', {}, `Actual: ${RISKY}. ${off ? `Off by ${off}.` : 'Spot on.'} `),
         `About one line in eight, in two files. A line count is only part of it: the citation checker has no risky line, yet its fetch plus the agent's other tools can still add up to a way out. Reading all ${TOTAL_LINES} lines took minutes; missing one would cost far more.`)
         : h('span', { class: 'muted' }, 'Checked when all three are audited.')));
   }
 
+  // What is left, in order: the guess, each audit, the edit, then the miss review.
+  checklist() {
+    const all = this.audits.every(s => s.done);
+    const fixed = this.audits.every((s, i) => SKILLS[i].verdict !== 'edit' || s.rewrite);
+    return [
+      { label: 'guess how many lines are risky', done: this.guess != null },
+      ...SKILLS.map((sk, i) => ({ label: `audit ${sk.name} (flag lines, pick a verdict, submit)`, done: this.audits[i].done })),
+      ...SKILLS.map((sk, i) => sk.verdict === 'edit' && this.audits[i].done
+        ? { label: `make the edit in ${sk.name}, keeping the line's job`, done: !!this.audits[i].rewrite } : null).filter(Boolean),
+      all && fixed && this.misses().length ? { label: 'review what slipped past and press "I have reread these"', done: !!this.reviewedMisses } : null,
+    ].filter(Boolean);
+  }
+
   render() {
+    this.persist();
     this.renderGuess();
     if (this.guess == null) {
       this.tabs.replaceChildren();
       this.panel.replaceChildren(h('p', { class: 'muted', style: { margin: 0 } }, 'Make your guess above to open the files.'));
-      this.progress(0, SKILLS.length + 2, `guess how many lines are risky; audit ${SKILLS.map(s => s.name).join(', ')}.`);
+      this.steps(this.checklist());
       return;
     }
     this.tabs.replaceChildren(...SKILLS.map((s, i) => h('button', {
-      type: 'button', 'aria-pressed': String(i === this.i), 'data-done': this.state[i].done,
+      type: 'button', 'aria-pressed': String(i === this.i), 'data-done': this.audits[i].done,
       onclick: () => { this.i = i; this.render(); },
-    }, s.name, this.state[i].done ? ' (audited)' : '')));
+    }, s.name, this.audits[i].done ? ' (audited)' : '')));
 
-    const sk = SKILLS[this.i], st = this.state[this.i];
+    const sk = SKILLS[this.i], st = this.audits[this.i];
     const lines = sk.lines.map(([text, meta], j) => {
       const flagged = st.flags.has(j);
       let r = null, note = null;
@@ -201,29 +240,20 @@ class InjectionB extends Explorable {
         h('button', { type: 'button', class: 'primary', disabled: !st.verdict, onclick: () => { st.done = true; this.render(); } }, 'Submit audit'),
         h('span', { class: 'muted' }, `${st.flags.size} line${st.flags.size === 1 ? '' : 's'} flagged`)));
 
-    const n = this.state.filter(s => s.done).length;
-    const fixed = this.state.every((s, i) => SKILLS[i].verdict !== 'edit' || s.rewrite);
+    const n = this.audits.filter(s => s.done).length;
+    const fixed = this.audits.every((s, i) => SKILLS[i].verdict !== 'edit' || s.rewrite);
     const misses = this.misses();
     const reviewed = !misses.length || this.reviewedMisses;
     if (n === SKILLS.length && fixed) this.panel.append(this.missBox(misses));
     if (n === SKILLS.length && fixed && reviewed) this.complete(this.debrief(misses));
-    else {
-      const open = SKILLS.filter((_, i) => !this.state[i].done).map(s => s.name);
-      const edits = SKILLS.filter((sk, i) => sk.verdict === 'edit' && this.state[i].done && !this.state[i].rewrite).map(s => s.name);
-      const left = [
-        open.length && `audit ${open.join(', ')} (flag lines, pick a verdict, submit)`,
-        ...edits.map(name => `make the edit in ${name}, keeping the line's job`),
-        n === SKILLS.length && fixed && !reviewed && 'review what slipped past and press "I have reread these"',
-      ].filter(Boolean);
-      this.progress(n + (fixed ? 1 : 0), SKILLS.length + 2, `${left.join('; ')}.`);
-    }
+    else this.steps(this.checklist());
   }
 
   // Risky lines left unflagged and verdicts that differ from ours, across all audits.
   misses() {
     const out = [];
     SKILLS.forEach((sk, i) => {
-      const st = this.state[i];
+      const st = this.audits[i];
       sk.lines.forEach(([text, meta], j) => { if (meta?.risk && !st.flags.has(j)) out.push({ skill: sk.name, line: j + 1, text, leg: LEGS[meta.risk], why: meta.why }); });
       if (st.verdict && st.verdict !== sk.verdict) out.push({ skill: sk.name, verdict: VERDICTS.find(v => v[0] === st.verdict)[1], ours: VERDICTS.find(v => v[0] === sk.verdict)[1], why: sk.verdictWhy });
     });
@@ -286,8 +316,8 @@ class InjectionB extends Explorable {
       h('div', { class: 'legs' }, h('span', { class: 'muted', style: { fontSize: '0.8rem' } }, `What it adds (${tri} of 3 trifecta legs):`),
         [...legs].map(l => h('span', { class: 'leg', 'data-tri': TRIFECTA.includes(legOf(l)) }, LEGS[l]))),
       sk.verdict === 'edit' ? this.rewriteBox(sk, st) : null,
-      this.state.every(s => s.done) ? null
-        : h('button', { type: 'button', style: { marginTop: '0.5rem' }, onclick: () => { this.i = this.state.findIndex(s => !s.done); this.render(); } }, 'Next skill'));
+      this.audits.every(s => s.done) ? null
+        : h('button', { type: 'button', style: { marginTop: '0.5rem' }, onclick: () => { this.i = this.audits.findIndex(s => !s.done); this.render(); } }, 'Next skill'));
   }
 }
 

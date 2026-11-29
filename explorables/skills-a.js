@@ -66,6 +66,11 @@ class SkillsA extends Explorable {
     after: 'Guess which skill each of the five requests loads (a crude word-overlap scorer stands in for the model), then edit the description that missed until its request routes right and nothing else breaks, and estimate what the descriptions cost every session.',
   };
 
+  static knowledge = {
+    needs: { 'skills-agentsmd': 'assumed', 'skills-description': 'assumed', 'tok-def': 'cue', 'skills-chars-per-token': 'taught-here' },
+    teaches: ['skills-description', 'skills-chars-per-token'],
+  };
+
   static literacies = {
     read: 'You read four skill descriptions and predict which one each request will load.',
     write: 'You rewrite a jargon-heavy description in the words a student would use, until the missed request finds it.',
@@ -104,11 +109,13 @@ class SkillsA extends Explorable {
   `;
 
   mount(root) {
-    this.descs = Object.fromEntries(SKILLS.map(s => [s.id, s.desc]));
-    this.guesses = {};          // request index -> guessed id
-    this.current = null;
-    this.edited = false;
-    this.costGuess = null;      // { said, was }: description tokens estimated vs tallied
+    // Restored from this.state: guesses, the reader's edited descriptions, the open request, the estimate.
+    const st = this.state;
+    this.descs = Object.fromEntries(SKILLS.map(s => [s.id, st.edits?.[s.id] ?? s.desc]));
+    this.guesses = st.guesses || {};    // request index -> guessed id
+    this.current = st.current ?? null;
+    this.edited = !!st.edited;
+    this.costGuess = st.costGuess || null;  // { said, was }: description tokens estimated vs tallied
     this.estInput = h('input', { type: 'number', min: 1, step: 1, inputmode: 'numeric', 'aria-label': 'Estimated tokens for all four descriptions',
       onkeydown: e => { if (e.key === 'Enter') this.lockGuess(); } });
 
@@ -129,18 +136,26 @@ class SkillsA extends Explorable {
     this.check();
   }
 
-  pick(i) { this.current = i; this.render(); }
+  persist() {
+    const edits = Object.fromEntries(SKILLS.filter(s => s.editable).map(s => [s.id, this.descs[s.id]]));
+    Object.assign(this.state, { guesses: this.guesses, current: this.current, edited: this.edited, costGuess: this.costGuess, edits });
+    this.save();
+  }
+
+  pick(i) { this.current = i; this.persist(); this.render(); }
 
   lockGuess() {
     const n = Math.round(Number(this.estInput.value));
     if (!(n >= 1)) { this.estInput.focus(); return; }
     this.costGuess = { said: n, was: SKILLS.reduce((a, s) => a + tokens(this.descs[s.id]), 0) };
+    this.persist();
     this.render();
     this.check();
   }
 
   guess(id) {
     this.guesses[this.current] = id;
+    this.persist();
     this.render();
     this.check();
   }
@@ -180,7 +195,7 @@ class SkillsA extends Explorable {
         const c = { badge: h('span', { class: 'badge' }), desc: h('p', {}), hits: h('div', { class: 'hits' }) };
         if (s.editable) {
           c.ta = h('textarea', { rows: 3, 'aria-label': `Description of ${s.id} (editable)`, spellcheck: 'false',
-            oninput: () => { this.descs[s.id] = c.ta.value; this.edited = true; this.render(); this.check(); } });
+            oninput: () => { this.descs[s.id] = c.ta.value; this.edited = true; this.persist(); this.render(); this.check(); } });
           c.ta.value = this.descs[s.id];
           c.desc = h('div', {}, h('div', { class: 'muted', style: { fontSize: '0.78rem' } }, 'description (editable):'), c.ta);
         }
@@ -221,6 +236,7 @@ class SkillsA extends Explorable {
     if (!this.costGuess) {
       this.ctxBox.replaceChildren(
         h('div', { style: { fontWeight: 600, marginBottom: '0.3rem' } }, 'Estimate before the tally'),
+        this.cue('tok-def'),
         h('p', { style: { margin: '0 0 0.3rem' } }, 'The four descriptions above are read at the start of every session, whether or not any skill loads. At roughly 4 characters per token, how many tokens do they cost together?'),
         h('div', { class: 'row' }, this.estInput, h('button', { type: 'button', onclick: () => this.lockGuess() }, 'Check my estimate')));
       return;
@@ -258,13 +274,14 @@ class SkillsA extends Explorable {
     if (done >= REQUESTS.length + 2) {
       this.complete('In this simulation, a description in tool jargon missed a request until it used a student\'s words. Real harnesses let the model judge, often with the name in view too, but the description is still most of what it has before deciding.');
     } else {
-      const left = [];
-      const unguessed = REQUESTS.filter((r, j) => !(j in this.guesses)).map(r => r.short);
-      if (unguessed.length) left.push(`guess the ${unguessed.join(', ')} request${unguessed.length === 1 ? '' : 's'}`);
-      if (!(allRight && this.edited)) left.push(this.edited ? 'edit yuja-captions until every request routes right'
-        : REQUESTS.findIndex(r => r.want === 'yuja-captions') in this.guesses ? 'fix the missed lecture request by editing yuja-captions' : 'fix any missed request by editing its description');
-      if (!this.costGuess) left.push('estimate what the descriptions cost every session');
-      this.progress(done, REQUESTS.length + 2, left.join('; '));
+      const lectGuessed = REQUESTS.findIndex(r => r.want === 'yuja-captions') in this.guesses;
+      this.steps([
+        ...REQUESTS.map((r, j) => ({ label: `guess the ${r.short} request`, done: j in this.guesses })),
+        { label: this.edited ? 'edit yuja-captions until every request routes right'
+          : lectGuessed ? 'fix the missed lecture request by editing yuja-captions' : 'fix any missed request by editing its description',
+          done: allRight && this.edited },
+        { label: 'estimate what the descriptions cost every session', done: !!this.costGuess },
+      ]);
     }
   }
 }

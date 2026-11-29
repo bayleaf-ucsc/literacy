@@ -116,6 +116,18 @@ class CostsB extends Explorable {
     after: 'Estimate the biggest job’s share, then for every job pick the standard you judge the people it affects would set and a route that meets it, and run the term until every job meets its standard within both the money and the energy budget. Prices, energy and the verdicts are simulated.',
   };
 
+  static knowledge = {
+    needs: {
+      'cost-size-price': 'assumed',
+      'cost-price-x-tokens': 'assumed',
+      'cost-measure': 'assumed',
+      'cost-wise-cheaper': 'assumed',
+      'cost-energy': 'assumed',
+      'cost-retrieval': 'taught-here',
+    },
+    teaches: ['cost-done-first', 'cost-price-x-tokens', 'cost-energy'],
+  };
+
   static literacies = {
     read: 'You interpret six jobs and judge what the people each one affects would say counts as done, then read the verdicts after each run.',
     write: 'You compose a term’s plan, a standard and a route for every job, and revise it after reading how each went.',
@@ -152,9 +164,13 @@ class CostsB extends Explorable {
   `;
 
   mount(root) {
-    this.plan = JOBS.map(() => 'm');
-    this.std = JOBS.map(() => null); // index of the standard settled for each job
+    // Saved work: routes, standards, the locked estimate, and whether the
+    // current plan has been run (if so, running it again restores the verdicts).
+    const saved = this.state;
+    this.plan = JOBS.map((job, i) => routeOf(job, saved.plan?.[i]) ? saved.plan[i] : 'm');
+    this.std = JOBS.map((job, i) => job.standards[saved.std?.[i]] ? saved.std[i] : null); // index of the standard settled for each job
     this.checks = 0;
+    this.ran = !!saved.ran;
     this.checked = JOBS.map(() => false);
     this.short = new Set(); // jobs that fell short on the last run and are unchanged since
 
@@ -204,6 +220,13 @@ class CostsB extends Explorable {
     );
     this.render();
     this.status();
+    if (saved.guess != null) { this.guessIn.value = saved.guess; this.guessVal.textContent = `${saved.guess}%`; this.lockGuess(); }
+    if (this.ran) this.check();
+  }
+
+  persist() {
+    Object.assign(this.state, { plan: this.plan, std: this.std, guess: this.guess, ran: !!this.ran });
+    this.save();
   }
 
   meter(label, budget) {
@@ -220,6 +243,7 @@ class CostsB extends Explorable {
     const top = costs.indexOf(Math.max(...costs));
     const share = Math.round(costs[top] / total * 100);
     this.guess = +this.guessIn.value;
+    this.persist();
     this.guessIn.disabled = this.guessBtn.disabled = true;
     const gap = Math.abs(this.guess - share);
     this.guessOut.replaceChildren(
@@ -239,7 +263,9 @@ class CostsB extends Explorable {
   touch(i) {
     this.checked[i] = false;
     this.passed = false;
+    this.ran = false;
     this.short.delete(i);
+    this.persist();
     this.render();
     this.status();
   }
@@ -290,6 +316,8 @@ class CostsB extends Explorable {
       return;
     }
     this.checks++;
+    this.ran = true;
+    this.persist();
     const { usdSum, kwhSum, hourSum } = this.totals();
     let good = 0;
     this.short.clear();

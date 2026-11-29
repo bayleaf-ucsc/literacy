@@ -11,6 +11,23 @@
 // Call this.progress(done, total, note) as the learner works, and
 // this.complete(note) once they have genuinely worked it (not on first click).
 // Theme tokens (--lit-*) inherit into the shadow root; use them, not raw colors.
+//
+// Knowledge tracing: what must the reader already know, and will they still?
+//   static knowledge = {
+//     needs: { 'param-bits': 'cue', 'tok-def': 'assumed' },  // ids from js/kcs.js
+//     teaches: ['param-fit'],                                 // practised to completion here
+//   };
+// A need is 'assumed' (taught earlier; the lint warns when that was 3+ content
+// scenes ago), 'cue' (this exercise calls this.cue(id) to re-cue it), or
+// 'taught-here' (its own copy teaches it before demanding it). Every id in
+// teaches should match a step in this.steps(), so finishing means practising.
+// `node scripts/kt.mjs` checks all of this against the order of the essay.
+//
+// Work state: this.state is a plain object that survives reloads once you call
+// this.save(). Restore the UI from it in mount(). this.steps([{ label, done }])
+// reports progress by naming what is left (the shell prints "Left to do: ...").
+
+import { KCS } from './kcs.js';
 
 export const baseCSS = `
 :host { display: block; font: 0.95rem/1.5 var(--lit-font-ui); color: var(--lit-fg); }
@@ -44,6 +61,8 @@ input[type=range] { width: 100%; accent-color: var(--lit-work); }
 /* Visually hidden, still read aloud: state that is otherwise only a color or a mark. */
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: pre; }
 .debrief { margin-top: 0.75rem; padding: 0.6rem 0.8rem; border-left: 3px solid var(--lit-work); background: var(--lit-surface); }
+/* A re-cue of something taught earlier, in the Teach thread's colors. */
+.cue { margin: 0.5rem 0; padding: 0.35rem 0.7rem; border-left: 3px solid var(--lit-teach); background: var(--lit-teach-tint); font-size: 0.9em; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 `;
 
@@ -54,6 +73,7 @@ const LIGHT = new URLSearchParams(location.search).has('light');
 
 export class Explorable extends HTMLElement {
   static prediction = null;
+  static knowledge = null;
   static css = '';
   connectedCallback() {
     if (this.root) return;
@@ -78,6 +98,27 @@ export class Explorable extends HTMLElement {
   progress(done, total, note) {
     this.dispatchEvent(new CustomEvent('lit-progress', { bubbles: true, composed: true, detail: { done, total, note } }));
   }
+  // Progress as a checklist: the shell shows the labels of the steps not done.
+  steps(list) {
+    const left = list.filter(s => !s.done).map(s => s.label);
+    this.progress(list.length - left.length, list.length, left.join('; '));
+  }
+  // "Remember: ..." for a knowledge component taught earlier (see js/kcs.js).
+  cue(id) {
+    const kc = KCS[id];
+    if (!kc) console.warn(`${this.localName}: unknown knowledge component "${id}"`);
+    return h('p', { class: 'cue', 'data-kc': id }, h('strong', {}, 'Remember: '), kc ? kc.gloss : id);
+  }
+  // Work state that survives reloads. The shell supplies this.store; without
+  // one (a bare test page) state lives only in memory.
+  get state() {
+    if (!this._state) {
+      const saved = this.store?.get();
+      this._state = saved && typeof saved === 'object' ? saved : {};
+    }
+    return this._state;
+  }
+  save() { this.store?.set(this.state); }
   complete(note) {
     if (this._completed) return;
     this._completed = true;

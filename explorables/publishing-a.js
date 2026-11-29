@@ -122,6 +122,12 @@ class PublishingA extends Explorable {
     after: 'Below, the same fictional site three ways. Estimate the size gap; for each question, move the reading head until all three versions reach its answer; open all three tabs; then add an events line (one event and its date, or a link to /events) to the llms.txt.',
   };
 
+  static knowledge = {
+    needs: { 'tok-def': 'assumed', 'pub-html-markup': 'assumed', 'pub-llmstxt': 'assumed', 'pub-openapi': 'assumed',
+      'pub-llmstxt-curated': 'taught-here' },
+    teaches: ['pub-html-markup', 'pub-llmstxt-curated'],
+  };
+
   static css = `
     .qs { display: grid; gap: 0.35rem; }
     .qs button { text-align: left; }
@@ -165,18 +171,22 @@ class PublishingA extends Explorable {
       const at = this.docs[i].text.indexOf(s);
       return { at, end: at + s.length };
     }));
-    this.qi = 0;
-    this.view = 2;
-    this.found = new Set();
-    this.viewed = new Set([2]);
-    this.read = 0;
-    this.guess = null;
+    // Saved work: the estimate, the question and reading head, questions found,
+    // tabs opened, and the events line (draft, then the accepted line).
+    const s = this.state;
+    this.qi = s.qi ?? 0;
+    this.view = s.view ?? 2;
+    this.found = new Set(s.found || []);
+    this.viewed = new Set(s.viewed || [2]);
+    this.read = s.read ?? 0;
+    this.guess = s.guess ?? null;
     this.added = false;
+    if (s.line) this.addLine(s.line);
 
     this.estBox = h('div', { class: 'card est', 'aria-live': 'polite' });
     this.addBox = h('div', { class: 'card add' });
     this.qBox = h('div', { class: 'qs', role: 'group', 'aria-label': 'Question the agent is answering' });
-    this.slider = h('input', { type: 'range', min: 0, max: this.max, step: 5, value: 0, disabled: true,
+    this.slider = h('input', { type: 'range', min: 0, max: this.max, step: 5, value: this.read, disabled: this.guess == null,
       'aria-label': 'Tokens read', oninput: () => { this.read = +this.slider.value; this.update(); } });
     this.sliderLabel = h('span', { class: 'num' });
     this.lanes = h('div', { class: 'lanes' });
@@ -197,6 +207,19 @@ class PublishingA extends Explorable {
   }
 
   ratio() { return this.docs[0].tokens / this.docs[2].tokens; }
+
+  addLine(line) {
+    const d = this.docs[2];
+    d.text = d.text.trimEnd() + `\n\n## Events\n\n${line}\n`;
+    d.tokens = tok(d.text.length);
+    this.added = true;
+  }
+
+  persist() {
+    Object.assign(this.state, { guess: this.guess, qi: this.qi, view: this.view, read: this.read,
+      found: [...this.found], viewed: [...this.viewed] });
+    this.save();
+  }
 
   renderEst() {
     if (this.guess == null) {
@@ -220,15 +243,15 @@ class PublishingA extends Explorable {
         `llms.txt is now ~${d.tokens.toLocaleString()} tokens, still about ${Math.round(this.ratio())}× smaller than the raw page. Your line is at the end of the llms.txt tab.`);
       return;
     }
-    const input = h('input', { type: 'text', value: '- ', 'aria-label': 'Your llms.txt line', spellcheck: 'false' });
+    const input = h('input', { type: 'text', value: this.state.draft ?? '- ', 'aria-label': 'Your llms.txt line', spellcheck: 'false',
+      oninput: () => { this.state.draft = input.value; this.save(); } });
     const msg = h('div', { 'aria-live': 'polite', style: { marginTop: '0.3rem' } });
     const add = () => {
       const err = checkEvent(input.value);
       if (err) { msg.replaceChildren(h('span', { class: 'no' }, 'Not yet. '), err); return; }
       const line = input.value.trim().replace(/^(-\s*)?/, '- ');
-      d.text = d.text.trimEnd() + `\n\n## Events\n\n${line}\n`;
-      d.tokens = tok(d.text.length);
-      this.added = true;
+      this.addLine(line);
+      this.state.line = line;
       this.view = 2; this.viewed.add(2);
       this.renderAdd(); this.renderEst(); this.update();
     };
@@ -273,6 +296,7 @@ class PublishingA extends Explorable {
     this.tabs.replaceChildren(...this.docs.map((d, i) => h('button', { type: 'button', 'aria-pressed': String(i === this.view),
       onclick: () => { this.view = i; this.viewed.add(i); this.update(); } }, d.file)));
     this.renderPre(chars);
+    this.persist();
     this.check();
   }
 
@@ -300,14 +324,14 @@ class PublishingA extends Explorable {
     const total = QUESTIONS.length + this.docs.length + 2;
     if (done >= total) this.complete('In this toy measure, raw HTML makes a reader pass menus, banners and scripts before the answer. An llms.txt is far smaller, but it is an authored summary that holds only what someone chose to include; adding to it costs a line, not a page.');
     else {
-      const left = [];
-      if (this.guess == null) left.push('estimate the size gap');
       const qs = QUESTIONS.filter((q, i) => !this.found.has(i)).map(q => `"${q.q}"`);
-      if (qs.length) left.push(`reach the answer in all three versions for ${qs.join(', ')}`);
       const tabs = this.docs.filter((d, i) => !this.viewed.has(i)).map(d => d.file);
-      if (tabs.length) left.push(`open the ${tabs.join(' and ')} tab${tabs.length > 1 ? 's' : ''}`);
-      if (!this.added) left.push('add the events line to llms.txt');
-      this.progress(done, total, left.join('; '));
+      this.steps([
+        { label: 'estimate the size gap', done: this.guess != null },
+        { label: `reach the answer in all three versions for ${qs.join(', ')}`, done: !qs.length },
+        { label: `open the ${tabs.join(' and ')} tab${tabs.length > 1 ? 's' : ''}`, done: !tabs.length },
+        { label: 'add the events line to llms.txt', done: this.added },
+      ]);
     }
   }
 }

@@ -72,7 +72,6 @@ const maybeAt = hop => hop.s === 'maybe';
 
 // The hops whose story changes under each non-ordinary setting: reading them is part of the work.
 const CHANGED = { zdr: ['logs', 'train'], zoa: ['gateway', 'host'] };
-const CHANGED_TOTAL = Object.values(CHANGED).flat().length;
 
 // The estimate: ordinary setting, history on, one week later.
 const WEEK_COUNT = HOPS.filter(([id]) => id !== 'device' && readableAt(path('ordinary', true)[id], 7)).length;
@@ -109,6 +108,16 @@ class RetentionA extends Explorable {
     after: 'Follow one message through six hops: make the estimate; read all six hops, including the ones marked "changed" while ZDR and then ZOA is selected; scrub time to a week or later; flip the client history switch; then publish an honest privacy notice.',
   };
 
+  static knowledge = {
+    needs: {
+      'ret-zdr': 'assumed', 'ret-zoa': 'assumed', 'ret-metadata': 'assumed', 'ret-attestation': 'assumed',
+      'ret-unintended-authorship': 'assumed', 'ret-bayleaf-chat': 'assumed',
+      // Client and provider are separate parties: the whole history switch rests on it.
+      'unb-three-layers': 'cue',
+    },
+    teaches: ['ret-client-history'],
+  };
+
   static css = `
     .seg { display: inline-flex; border: 1px solid var(--lit-border); border-radius: var(--lit-radius); overflow: hidden; }
     .seg button { border: 0; border-radius: 0; }
@@ -141,21 +150,23 @@ class RetentionA extends Explorable {
   `;
 
   mount(root) {
-    this.setting = 'ordinary';
-    this.history = true;
-    this.t = 0;
-    this.sel = null;
-    this.read = new Set();
-    this.readChanged = new Set();
-    this.movedTime = false;
-    this.flippedHistory = false;
-    this.guess = null;
-    this.noticeOk = false;
+    const s = this.state;
+    this.setting = s.setting ?? 'ordinary';
+    this.history = s.history ?? true;
+    this.t = s.t ?? 0;
+    this.sel = s.sel ?? null;
+    this.read = new Set(s.read);
+    this.readChanged = new Set(s.readChanged);
+    this.movedTime = !!s.movedTime;
+    this.flippedHistory = !!s.flippedHistory;
+    this.guess = s.guess ?? null;
+    this.noticePicks = s.noticePicks ?? ['', ''];
+    this.noticeOk = !!s.noticeOk;
 
     this.segBtns = SETTINGS.map(([id, label]) => h('button', { type: 'button', onclick: () => this.setSetting(id) }, label));
-    const histBox = h('input', { type: 'checkbox', checked: true, onchange: e => { this.history = e.target.checked; this.flippedHistory = true; this.update(); } });
-    this.timeIn = h('input', { type: 'range', min: 0, max: TIMES.length - 1, step: 1, value: 0, disabled: true, 'aria-label': 'Time since you sent the message',
-      oninput: e => { this.t = +e.target.value; if (this.t >= 2) this.movedTime = true; this.update(); } });
+    const histBox = h('input', { type: 'checkbox', checked: this.history, onchange: e => { this.history = e.target.checked; this.flippedHistory = true; this.persist(); this.update(); } });
+    this.timeIn = h('input', { type: 'range', min: 0, max: TIMES.length - 1, step: 1, value: this.t, disabled: this.guess == null, 'aria-label': 'Time since you sent the message',
+      oninput: e => { this.t = +e.target.value; if (this.t >= 2) this.movedTime = true; this.persist(); this.update(); } });
     this.timeLabel = h('span', { class: 'timeLabel' });
 
     this.hopBtns = HOPS.map(([id, name], i) => h('button', { type: 'button', class: 'hop', onclick: () => this.pick(id) },
@@ -171,6 +182,7 @@ class RetentionA extends Explorable {
       h('div', { class: 'controls', style: { marginTop: '0.6rem' } },
         h('div', { class: 'row' }, h('span', { class: 'muted' }, 'Provider setting:'), h('div', { class: 'seg', role: 'group', 'aria-label': 'Provider setting' }, this.segBtns)),
         h('label', { class: 'check' }, histBox, 'The client app saves your conversation history'),
+        this.cue('unb-three-layers'),
         h('div', {}, h('div', { class: 'row' }, h('span', { class: 'muted' }, 'Time since sending:'), this.timeLabel), this.timeIn)),
       h('div', { class: 'flow', role: 'group', 'aria-label': 'Data path, one button per hop' }, this.hopBtns),
       this.detail,
@@ -188,7 +200,7 @@ class RetentionA extends Explorable {
       this.est.replaceChildren(
         h('div', {}, h('strong', {}, 'Estimate first: '), 'ordinary setting, history on. One week after you send, how many of the five hops beyond your device definitely still hold a readable copy?'),
         h('div', { class: 'row', role: 'group', 'aria-label': 'Your estimate', style: { marginTop: '0.4rem' } },
-          [0, 1, 2, 3, 4, 5].map(n => h('button', { type: 'button', onclick: () => { this.guess = n; this.timeIn.disabled = false; this.renderEst(); this.update(); } }, String(n)))));
+          [0, 1, 2, 3, 4, 5].map(n => h('button', { type: 'button', onclick: () => { this.guess = n; this.timeIn.disabled = false; this.persist(); this.renderEst(); this.update(); } }, String(n)))));
       return;
     }
     const off = Math.abs(this.guess - WEEK_COUNT);
@@ -198,14 +210,16 @@ class RetentionA extends Explorable {
   }
 
   renderNotice() {
-    const sels = NOTICE.map(({ id, options }) => h('select', { 'aria-label': `Notice blank ${id === 'a' ? 1 : 2}` },
-      h('option', { value: '' }, 'choose...'), options.map(([text], k) => h('option', { value: String(k) }, text))));
+    const sels = NOTICE.map(({ id, options }, i) => h('select', { 'aria-label': `Notice blank ${id === 'a' ? 1 : 2}`,
+      onchange: e => { this.noticePicks[i] = e.target.value; this.persist(); } },
+      h('option', { value: '' }, 'choose...'), options.map(([text], k) => h('option', { value: String(k), selected: this.noticePicks[i] === String(k) }, text))));
     const msg = h('div', { 'aria-live': 'polite', style: { marginTop: '0.4rem' } });
     const check = () => {
       if (sels.some(s => !s.value)) { msg.replaceChildren('Fill both blanks.'); return; }
       const errs = sels.map((s, i) => NOTICE[i].options[+s.value][1]).filter(Boolean);
       if (errs.length) { msg.replaceChildren(h('span', { class: 'no' }, 'Not honest yet. '), errs.join(' ')); return; }
       this.noticeOk = true;
+      this.persist();
       sels.forEach(s => { s.disabled = true; });
       btn.disabled = true;
       msg.replaceChildren(h('span', { class: 'ok' }, 'Honest. '), 'This is close to how BayLeaf Chat has to describe itself: ZDR at the inference layer only, history the administrator can read. A fuller notice would also say the providers see your messages in flight.');
@@ -216,12 +230,23 @@ class RetentionA extends Explorable {
       h('div', {}, h('strong', {}, 'Write the notice. '), 'A chat service uses ZDR model providers and saves conversation history. Complete its one-line privacy notice so it is true.'),
       h('p', { style: { margin: '0.4rem 0 0' } }, '"Our model providers ', sels[0], ' your messages (they keep only metadata, such as timestamps and token counts), and ', sels[1], '."'),
       h('div', { class: 'row', style: { marginTop: '0.4rem' } }, btn), msg);
+    if (this.noticeOk) check();
   }
 
-  setSetting(id) { this.setting = id; this.update(); }
+  persist() {
+    Object.assign(this.state, {
+      setting: this.setting, history: this.history, t: this.t, sel: this.sel,
+      read: [...this.read], readChanged: [...this.readChanged], movedTime: this.movedTime,
+      flippedHistory: this.flippedHistory, guess: this.guess, noticePicks: this.noticePicks, noticeOk: this.noticeOk,
+    });
+    this.save();
+  }
+
+  setSetting(id) { this.setting = id; this.persist(); this.update(); }
   pick(id) {
     this.sel = id; this.read.add(id);
     if (CHANGED[this.setting]?.includes(id)) this.readChanged.add(`${this.setting}:${id}`);
+    this.persist();
     this.update();
   }
 
@@ -267,28 +292,24 @@ class RetentionA extends Explorable {
       this.setting !== 'ordinary' && this.history ? h('p', { class: 'muted' }, 'Except the client\'s saved history, which sits outside the provider\'s promise.') : '');
 
     // Reading the changed hops under ZDR and ZOA implies trying every setting, so settings are not a separate goal.
-    const done = this.read.size + this.readChanged.size + (this.movedTime ? 1 : 0) + (this.flippedHistory ? 1 : 0)
-      + (this.guess == null ? 0 : 1) + (this.noticeOk ? 1 : 0);
-    const total = HOPS.length + CHANGED_TOTAL + 4;
+    // Each changed hop is read under its setting, so only the other hops need a step of their own.
     const hopName = id => HOPS.find(([x]) => x === id)[1];
-    const todo = [];
-    if (this.guess == null) todo.push('make the estimate');
-    const pendingChanged = new Set();
+    const list = [{ label: 'make the estimate', done: this.guess != null }];
     for (const [s, ids] of Object.entries(CHANGED)) {
       const left = ids.filter(id => !this.readChanged.has(`${s}:${id}`));
-      left.forEach(id => pendingChanged.add(id));
-      if (left.length) todo.push(`under ${SETTINGS.find(x => x[0] === s)[1]}, read ${left.map(hopName).join(' and ')}`);
+      list.push({ label: `under ${SETTINGS.find(x => x[0] === s)[1]}, read ${left.map(hopName).join(' and ')}`, done: !left.length });
     }
-    // Hops not yet read and not already named above under a setting.
-    const unread = HOPS.filter(([id]) => !this.read.has(id) && !pendingChanged.has(id)).map(([, name]) => name);
-    if (unread.length) todo.push(`read ${unread.join(', ')} (any setting)`);
-    if (!this.movedTime) todo.push('scrub time to a week or later');
-    if (!this.flippedHistory) todo.push('flip the client history switch');
-    if (!this.noticeOk) todo.push('publish an honest notice');
-    if (done >= total) {
+    const changedIds = new Set(Object.values(CHANGED).flat());
+    const unread = HOPS.filter(([id]) => !changedIds.has(id) && !this.read.has(id)).map(([, name]) => name);
+    list.push(
+      { label: `read ${unread.join(', ')} (any setting)`, done: !unread.length },
+      { label: 'scrub time to a week or later', done: this.movedTime },
+      { label: 'flip the client history switch', done: this.flippedHistory },
+      { label: 'publish an honest notice', done: this.noticeOk });
+    if (list.every(x => x.done)) {
       this.complete('In this model, ZDR empties the stored content copies (not the metadata) but not the in-flight ones; the attested enclave removes the operator\'s means to read in flight, as far as the hardware and the approved code hold; possible training depends on terms; and a client that saves unencrypted history keeps a readable copy outside both.');
     } else {
-      this.progress(done, total, `${todo.join('; ')}.`);
+      this.steps(list);
     }
   }
 }

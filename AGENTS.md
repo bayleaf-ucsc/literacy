@@ -60,4 +60,8 @@ Three voices share the page; keep them distinct (see `css/theme.css` for typefac
 - Claims about BayLeaf follow the BayLeaf repository's data posture exactly; never overclaim.
 - `llms.txt`, `openapi.json` and `skills/` stay decoupled from the essay's structure:
   they link to the essay as a whole and never to anchors inside it.
+- Exercises declare what the reader must already know and what they practise
+  (`static knowledge`, ids in `js/kcs.js`; see SPINS.md). After editing an exercise or
+  the teach prose around it, run `scripts/kt.mjs`: never leave a FAIL, and treat a
+  "decayed" WARN as a question about the reader, not about the code.
 - House style: no emdashes, no emoji.

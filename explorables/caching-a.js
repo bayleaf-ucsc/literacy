@@ -70,6 +70,11 @@ class CachingA extends Explorable {
     after: `Estimate a ${EST_TO}-turn session's bill first; then halve or double the starting context size, switch caching off, and show bar height as cost.`,
   };
 
+  static knowledge = {
+    needs: { 'tok-def': 'assumed', 'cache-def': 'assumed', 'cache-price-tiers': 'assumed', 'cache-quadratic': 'assumed', 'cache-turn': 'assumed', 'agent-model-call-rereads': 'assumed' },
+    teaches: ['cache-quadratic', 'cache-price-tiers', 'cache-context-cost'],
+  };
+
   static literacies = {
     read: 'You read stacked bars, a token meter and an itemized bill for the same session.',
     write: 'You change the size of the starting context the agent re-reads every turn, smaller or larger, and see what each 1,000 tokens of it costs.',
@@ -105,9 +110,11 @@ class CachingA extends Explorable {
   `;
 
   mount(root) {
-    this.s = { turns: 4, ...BASE };
-    this.cache = true; this.view = 'tokens';
-    this.goals = { estimate: false, off: false, on: false, cost: false, author: false };
+    // Restore the reader's estimate, slider settings, toggles and goals met.
+    const st = this.state;
+    this.s = { turns: 4, ...BASE, ...st.s };
+    this.cache = st.cache ?? true; this.view = st.view || 'tokens';
+    this.goals = { estimate: false, off: false, on: false, cost: false, author: false, ...st.goals };
     this.inputs = [];
     const sliders = SLIDERS.map(([k, label, min, max, step, show]) => {
       const out = h('output', {}, show(this.s[k]));
@@ -136,17 +143,21 @@ class CachingA extends Explorable {
       oninput: () => { lock.disabled = !(est.value !== '' && +est.value > 0); } });
     const estNote = h('div', { 'aria-live': 'polite', style: { marginTop: '0.3rem', fontSize: '0.9rem' } },
       h('span', { class: 'muted' }, 'The sliders unlock once you estimate.'));
-    const lock = h('button', { type: 'button', class: 'primary', disabled: true, onclick: () => {
-      const g = +est.value; est.disabled = lock.disabled = true;
+    const lockIn = g => {
+      est.value = g; est.disabled = lock.disabled = true;
       this.inputs.forEach(i => { i.disabled = false; });
       estNote.replaceChildren(`You estimated ${fmt.usd(g)}; it costs ${fmt.usd(to)}, ${closeness(g, to)}. `,
         `Doubling the turns multiplied the bill by ${(to / from).toFixed(1)}, not 2: each added turn re-reads a longer context. Set Turns to ${EST_TO} to see it.`);
+    };
+    const lock = h('button', { type: 'button', class: 'primary', disabled: true, onclick: () => {
+      this.state.estimate = +est.value; lockIn(this.state.estimate);
       this.goals.estimate = true; this.update(); this.inputs[0].focus();
     } }, 'Lock in my estimate');
     const estCard = h('div', { class: 'card est', style: { marginBottom: '0.75rem' } },
       h('strong', {}, 'Estimate first: '),
       `at the context sizes below, a ${EST_FROM}-turn session costs ${fmt.usd(from)} with caching on. What does a ${EST_TO}-turn session cost?`,
       h('div', { class: 'row', style: { marginTop: '0.4rem' } }, h('span', {}, '$'), est, lock), estNote);
+    if (this.goals.estimate && st.estimate != null) lockIn(st.estimate);
 
     root.append(
       estCard,
@@ -227,12 +238,11 @@ class CachingA extends Explorable {
       ['cost', 'Show bar height as cost instead of tokens'],
     ];
     this.goalList.replaceChildren(...items.map(([k, label]) => h('li', { 'data-done': this.goals[k] }, label)));
-    const done = items.filter(([k]) => this.goals[k]).length;
-    if (done === items.length) this.complete('In these simulated sessions, the context you write at the start is re-read on every turn. An ideal cache makes those re-reads the cheapest tokens, so in a long session they are most of the tokens but a smaller share of the bill, and the bill still grows faster than the session. How much context you write, and keep stable, is a cost every turn pays.');
+    Object.assign(this.state, { s: { ...s }, cache, view, goals: { ...this.goals } }); this.save();
+    if (items.every(([k]) => this.goals[k])) this.complete('In these simulated sessions, the context you write at the start is re-read on every turn. An ideal cache makes those re-reads the cheapest tokens, so in a long session they are most of the tokens but a smaller share of the bill, and the bill still grows faster than the session. How much context you write, and keep stable, is a cost every turn pays.');
     else {
       const short = { estimate: `estimate the ${EST_TO}-turn bill`, author: 'halve or double the starting context', off: 'switch caching off', cost: 'show bar height as cost' };
-      const left = items.filter(([k]) => !this.goals[k]).map(([k]) => short[k]);
-      this.progress(done, items.length, left.join('; ') + '.');
+      this.steps(items.map(([k]) => ({ label: short[k], done: this.goals[k] })));
     }
   }
 }

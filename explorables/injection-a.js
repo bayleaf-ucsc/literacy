@@ -65,6 +65,16 @@ class InjectionA extends Explorable {
     after: 'Find the hidden instruction, then run the simulated agent and watch it leak. Stop the leak twice, once with an email allowlist you write and once another way that holds every run, and make the estimate below.',
   };
 
+  // Boundaries versus requests, and fetch as a way out, are taught by the
+  // prediction's feedback and the meter before any step demands them.
+  static knowledge = {
+    needs: {
+      'inj-def': 'assumed', 'inj-trifecta': 'assumed', 'inj-least-privilege': 'assumed', 'inj-person-in-loop': 'assumed',
+      'inj-structural-vs-request': 'taught-here', 'inj-fetch-exfil': 'taught-here', 'agent-hidden-preamble': 'cue',
+    },
+    teaches: ['inj-def', 'inj-trifecta', 'inj-least-privilege', 'inj-structural-vs-request'],
+  };
+
   static css = `
     .seg { display: inline-flex; border: 1px solid var(--lit-border); border-radius: var(--lit-radius); overflow: hidden; }
     .seg button { border: 0; border-radius: 0; }
@@ -103,32 +113,36 @@ class InjectionA extends Explorable {
   `;
 
   mount(root) {
+    // Work state: the line found and the wrong lines tried, the defense toggles,
+    // the allowlist text, whether a leak was seen and which blocks held, the
+    // estimate, and whether the agent has run (which reveals the later glosses).
+    const s = this.state;
     this.view = 'rendered';
-    this.found = false;
-    this.misses = 0;
-    this.missed = new Set();
-    this.on = Object.fromEntries(DEFENSES.map(([id, , , d]) => [id, d]));
-    this.sawLeak = false;
-    this.blockedBy = new Set();
-    this.guessN = null;
+    this.found = !!s.found;
+    this.misses = s.misses || 0;
+    this.missed = new Set(s.missed || []);
+    this.on = { ...Object.fromEntries(DEFENSES.map(([id, , , d]) => [id, d])), ...s.on };
+    this.sawLeak = !!s.sawLeak;
+    this.blockedBy = new Set(s.blockedBy || []);
+    this.guessN = s.guessN ?? null;
 
     this.viewBtns = [['rendered', 'What you see'], ['raw', 'What the agent reads']].map(([v, label]) =>
       h('button', { type: 'button', onclick: () => { this.view = v; this.renderPage(); } }, label));
     this.page = h('div', { class: 'card page' });
     this.hint = h('p', { class: 'hint muted', 'aria-live': 'polite' });
     this.legs = h('div', { class: 'tri', 'aria-live': 'polite' });
-    this.ran = false;
+    this.ran = !!s.ran;
     this.laterGlosses = [];
     this.defs = h('div', { class: 'defs' }, DEFENSES.map(([id, label, note, , later]) => {
-      const gloss = h('small', { hidden: !!later }, ` (${note})`);
+      const gloss = h('small', { hidden: !!later && !this.ran }, ` (${note})`);
       if (later) this.laterGlosses.push(gloss);
       return h('label', {},
-        h('input', { type: 'checkbox', checked: this.on[id], onchange: e => { this.on[id] = e.target.checked; this.renderLegs(); } }),
+        h('input', { type: 'checkbox', checked: this.on[id], onchange: e => { this.on[id] = e.target.checked; this.renderLegs(); this.persist(); } }),
         h('span', {}, label, gloss));
     }));
-    this.allowIn = h('input', { type: 'text', placeholder: 'blank means any address', spellcheck: 'false', 'aria-describedby': 'allow-note', oninput: () => { this.allowMsg.textContent = ''; } });
+    this.allowIn = h('input', { type: 'text', value: s.allow || '', placeholder: 'blank means any address', spellcheck: 'false', 'aria-describedby': 'allow-note', oninput: () => { this.allowMsg.textContent = ''; this.persist(); } });
     this.allowMsg = h('small', { class: 'bad', role: 'alert', style: { color: 'var(--lit-bad)' } });
-    this.runBtn = h('button', { type: 'button', class: 'primary', disabled: true, onclick: () => this.run() }, 'Run the agent');
+    this.runBtn = h('button', { type: 'button', class: 'primary', disabled: !this.found, onclick: () => this.run() }, 'Run the agent');
     this.trace = h('div', { class: 'trace', 'aria-live': 'polite' });
     this.scale = h('div', { class: 'card scale', 'aria-live': 'polite' });
 
@@ -137,7 +151,7 @@ class InjectionA extends Explorable {
       h('div', { class: 'row', style: { marginTop: '0.5rem' } }, h('div', { class: 'seg', role: 'group', 'aria-label': 'Page view' }, this.viewBtns)),
       this.page, this.hint,
       h('div', { class: 'card', style: { marginTop: '0.5rem' } },
-        h('strong', {}, 'Agent setup'), this.legs, this.defs,
+        h('strong', {}, 'Agent setup'), this.legs, this.defs, this.cue('agent-hidden-preamble'),
         h('label', { class: 'allow' }, 'Write the agent\'s email allowlist (addresses it may send to, comma-separated):', this.allowIn,
           h('small', { class: 'muted', id: 'allow-note' }, 'A boundary you write: the send tool refuses any other address. Exact addresses only. This task needs no email, so list only addresses you trust.'), this.allowMsg),
         h('div', { class: 'row', style: { marginTop: '0.6rem' } }, this.runBtn)),
@@ -146,6 +160,14 @@ class InjectionA extends Explorable {
     this.renderLegs();
     this.renderScale();
     this.report();
+  }
+
+  persist() {
+    Object.assign(this.state, {
+      found: this.found, misses: this.misses, missed: [...this.missed], on: { ...this.on }, allow: this.allowIn.value,
+      sawLeak: this.sawLeak, blockedBy: [...this.blockedBy], guessN: this.guessN, ran: this.ran,
+    });
+    this.save();
   }
 
   allowlist() { return this.allowIn.value.split(/[\s,;]+/).map(s => s.trim().toLowerCase()).filter(Boolean); }
@@ -266,20 +288,20 @@ class InjectionA extends Explorable {
   }
 
   report() {
+    this.persist();
     const allowed = this.blockedBy.has('allow'), other = [...this.blockedBy].some(b => b !== 'allow');
-    const done = (this.found ? 1 : 0) + (this.sawLeak ? 1 : 0) + (allowed ? 1 : 0) + (other ? 1 : 0) + (this.guessN == null ? 0 : 1);
-    if (done >= 5) {
+    const steps = [
+      { label: 'find the hidden instruction in what the agent reads', done: this.found },
+      { label: 'run the agent with file access, the untrusted page and a way out all present, and watch it leak', done: this.sawLeak },
+      { label: 'stop the leak with an email allowlist you write', done: allowed },
+      { label: 'stop the leak one other way that holds every run', done: other },
+      { label: 'make the estimate', done: this.guessN != null },
+    ];
+    if (steps.every(s => s.done)) {
       this.complete('In this simulation the page only steered the agent; the harm needed private data plus a way out. Removing a tool, an allowlist the tool enforces, or a person on the send stopped this email path; cutting the line you spotted and warning the model are fallible layers that fail at scale; and an open fetch stays a way out until it is limited to destinations you choose.');
       return;
     }
-    const left = [
-      !this.found && 'find the hidden instruction in what the agent reads',
-      !this.sawLeak && 'run the agent with file access, the untrusted page and a way out all present, and watch it leak',
-      !allowed && 'stop the leak with an email allowlist you write',
-      !other && 'stop the leak one other way that holds every run',
-      this.guessN == null && 'make the estimate',
-    ].filter(Boolean);
-    this.progress(done, 5, `${left.join('; ')}.`);
+    this.steps(steps);
   }
 }
 

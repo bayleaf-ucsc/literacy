@@ -29,6 +29,19 @@ cards, a role to play. Each brief below is a starting point; push the design fur
   they have genuinely worked it (several meaningful interactions, all tooltips read, a
   target reached), never on first click. `note` is a one-sentence debrief of what they
   should now see.
+- `static knowledge = { needs, teaches }` traces what the reader knows. `needs` maps
+  each knowledge component (an id in `js/kcs.js`) the exercise demands to how the reader
+  gets it: `'assumed'` (taught earlier), `'cue'` (the exercise calls `this.cue(id)`,
+  a "Remember: ..." line, where it is demanded) or `'taught-here'` (its own copy teaches
+  it first). `teaches` lists what finishing makes the reader practise; each should match
+  a step in `this.steps()`. Teach prose declares its share with
+  `<lit-teach kc="...">` and `<lit-aside kc="...">`. `scripts/kt.mjs` fails a need that
+  is untaught (or taught only later) or a missing cue, and warns when an assumed need
+  was last taught or used three or more content scenes back. Add a KC to `js/kcs.js`
+  with a gloss that is true on its own, since it is also the re-cue.
+- Work state: keep the reader's choices in `this.state` and call `this.save()` after
+  each change; restore the UI from it in `mount()`, so a reload continues where they
+  were. `this.steps([{ label, done }])` reports progress by naming what is left.
 - `prediction.after` is the reader's task: it must state the whole goal, including every
   condition `complete()` waits on. Progress notes render after "Left to do: ", so they
   name the remaining items (never a bare count), update the moment a step succeeds, and

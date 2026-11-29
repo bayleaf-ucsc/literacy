@@ -59,6 +59,18 @@ class CostsA extends Explorable {
     after: 'Estimate the break-even, then move a price and a token count until Model L is the cheaper one, move a slider until the two costs meet (within 10%), and write your rule of thumb. This toy bills every token at one blended rate (real bills price input, cached and output tokens differently), and its prices and energy are illustrative.',
   };
 
+  static knowledge = {
+    needs: {
+      'cost-size-price': 'assumed',
+      'cost-active-params': 'assumed',
+      'cost-wise-cheaper': 'assumed',
+      'cost-energy': 'assumed',
+      'cost-price-x-tokens': 'taught-here',
+      'cost-blended-rate': 'taught-here',
+    },
+    teaches: ['cost-price-x-tokens', 'cost-wise-cheaper'],
+  };
+
   static literacies = {
     read: 'You interpret a log-log chart where a flat line and a rising line cross, and say which model wins on either side.',
     write: 'You write a one-line rule of thumb for when the pricier model is worth it, then compare it with the arithmetic.',
@@ -95,9 +107,11 @@ class CostsA extends Explorable {
   `;
 
   mount(root) {
-    this.st = { ...PRESETS.quick.st };
-    this.preset = 'quick';
-    this.got = {};
+    // Saved work: slider settings, the preset, finished goals, and typed text.
+    const saved = this.state;
+    this.st = saved.st ? { ...saved.st } : { ...PRESETS.quick.st };
+    this.preset = saved.st ? saved.preset ?? null : 'quick';
+    this.got = { ...saved.got };
 
     this.presetBtns = Object.entries(PRESETS).map(([id, p]) =>
       h('button', { type: 'button', onclick: () => this.applyPreset(id) }, p.label));
@@ -145,7 +159,10 @@ class CostsA extends Explorable {
       this.guessOut);
     // Write: a rule of thumb in the learner's own words.
     this.ruleIn = h('input', { type: 'text', id: 'rule', autocomplete: 'off', placeholder: 'Pay for L when ...',
-      oninput: () => { const ok = words(this.ruleIn.value) >= 5; if (ok !== !!this.got.rule) { this.got.rule = ok; this.update(false); } } });
+      oninput: () => {
+        const ok = words(this.ruleIn.value) >= 5;
+        if (ok !== !!this.got.rule) { this.got.rule = ok; this.update(false); } else this.persist();
+      } });
     this.ruleOut = h('p', { class: 'out muted' });
     const ruleBox = h('div', { class: 'card ask' },
       h('label', { for: 'rule' }, h('strong', {}, 'Your rule of thumb: '), 'in one line, when is the pricier model worth it?'),
@@ -158,6 +175,9 @@ class CostsA extends Explorable {
         card('l', 'Model L', 'large and pricey, ~200B active parameters (illustrative)')),
       this.verdict, this.eq, guessBox, this.chartBox, this.energy, ruleBox, this.goalList,
     );
+    this.guessIn.value = saved.guess ?? '';
+    this.ruleIn.value = saved.rule ?? '';
+    this.chartBox.hidden = !this.got.guess;
     this.syncSliders();
     this.update(false);
     let lastW = 0;
@@ -178,7 +198,6 @@ class CostsA extends Explorable {
       `You said ${nice(g).toLocaleString()}: ${off < 1.25 ? 'close.' : `off by a factor of about ${nice(off)}.`} `,
       h('span', { class: 'muted' }, `Shortcut: L’s tokens × (L’s price ÷ S’s price) = ${nice(tL).toLocaleString()} × ${nice(pL / pS)}.`));
     this.got.guess = true;
-   
     this.chartBox.hidden = false;
     this.update(false);
   }
@@ -192,6 +211,11 @@ class CostsA extends Explorable {
 
   syncSliders() {
     for (const [key, { input }] of Object.entries(this.sliders)) input.value = toPos(this.st[key], RANGES[key]);
+  }
+
+  persist() {
+    Object.assign(this.state, { st: this.st, preset: this.preset, got: this.got, guess: this.guessIn.value, rule: this.ruleIn.value });
+    this.save();
   }
 
   update(fromSlider) {
@@ -237,13 +261,13 @@ class CostsA extends Explorable {
       ? `On cost alone, the arithmetic says: pay for L when S would use more than ${times(pL / pS)} as many tokens (the price ratio). If your rule also weighs mistakes, energy or who checks the work, it covers things this toy cannot.`
       : '';
 
+    this.persist();
     const done = GOALS.filter(([k]) => this.got[k]).length;
     this.goalList.replaceChildren(...GOALS.map(([k, label]) => h('li', { class: this.got[k] ? 'done' : '' }, h('span', { class: 'sr' }, this.got[k] ? 'Done: ' : 'To do: '), label)));
     if (done === GOALS.length) {
       this.complete('In this toy, price per token is half the story: cost per task is price times tokens, so a pricier model that takes a shorter path can be the cheaper, and sometimes the lower-energy, choice. Whether either answer is good enough is a separate question.');
     } else {
-      const left = GOALS.filter(([k]) => !this.got[k]).map(([, label], i) => i ? label[0].toLowerCase() + label.slice(1) : label);
-      this.progress(done, GOALS.length, `${left.join('; ')}.`);
+      this.steps(GOALS.map(([k, label]) => ({ label: label[0].toLowerCase() + label.slice(1), done: !!this.got[k] })));
     }
   }
 

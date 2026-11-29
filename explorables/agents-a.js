@@ -105,6 +105,14 @@ class AgentsA extends Explorable {
     after: 'Estimate the time with both switches on, then try all four switch combinations, open at least one reasoning block, one tool call and one tool result, write the booking search yourself, and choose a setting for this request.',
   };
 
+  static knowledge = {
+    needs: {
+      'tok-def': 'assumed', 'agent-reasoning': 'assumed', 'agent-toolcall-is-text': 'assumed',
+      'agent-who-executes': 'assumed', 'agent-tokens-vs-screen': 'assumed', 'agent-model-call-rereads': 'assumed',
+    },
+    teaches: ['agent-reasoning', 'agent-toolcall-is-text', 'agent-tokens-vs-screen'],
+  };
+
   static literacies = {
     read: 'You open and read the hidden reasoning, tool calls and tool results behind each reply.',
     write: 'You write the booking search yourself as a tool call, then compare it with the model\'s.',
@@ -152,14 +160,18 @@ class AgentsA extends Explorable {
   `;
 
   mount(root) {
-    this.reasoning = false; this.tools = false;
-    this.tried = new Set(); this.opened = new Set();
-    this.guess = null; this.guessShown = false; this.callOk = false; this.chose = null;
+    // Restore saved work: switches, what was tried and opened, the estimate,
+    // the tool call and the chosen setting.
+    const s = this.state;
+    this.reasoning = !!s.reasoning; this.tools = !!s.tools;
+    this.tried = new Set(s.tried); this.opened = new Set(s.opened);
+    this.guess = s.guess ?? null; this.guessShown = false; this.callOk = !!s.callOk; this.chose = s.chose ?? null;
+    this.rejected = new Set(s.rejected); this.picks = s.picks || {};
     const toggle = (prop, label) => {
-      const b = h('button', { type: 'button', 'aria-pressed': 'false', disabled: true, onclick: () => {
+      const b = h('button', { type: 'button', 'aria-pressed': String(this[prop]), disabled: this.guess == null, onclick: () => {
         this[prop] = !this[prop]; b.setAttribute('aria-pressed', String(this[prop]));
         b.textContent = `${label}: ${this[prop] ? 'on' : 'off'}`; this.update();
-      } }, `${label}: off`);
+      } }, `${label}: ${this[prop] ? 'on' : 'off'}`);
       return b;
     };
     this.strip = h('div', { class: 'strip', role: 'img' });
@@ -182,18 +194,30 @@ class AgentsA extends Explorable {
       h('strong', {}, 'Estimate first: '),
       `with both switches off, the reply below is done in ${(SIMS['00'].ms / 1000).toFixed(1)} s. With reasoning and tools both on, how many seconds?`,
       h('div', { class: 'row', style: { marginTop: '0.4rem' } }, est, h('span', {}, 'seconds'), lockEst), this.estNote);
+    if (this.guess != null) {
+      est.value = this.guess; est.disabled = true;
+      if (this.tried.has('11')) this.showGuess();
+      else this.estNote.textContent = `Locked in: ${this.guess} s. Now switch both on to find out.`;
+    }
 
     // Write: compose the booking search as a tool call.
-    const pick = (label, opts) => h('select', { 'aria-label': label }, h('option', { value: '' }, '?'), ...opts.map(o => h('option', { value: o }, `"${o}"`)));
+    const pick = (label, opts, quote = true) => {
+      const sel = h('select', { 'aria-label': label, onchange: () => { this.picks[label] = sel.value; this.persist(); } },
+        h('option', { value: '' }, '?'), ...opts.map(o => h('option', { value: o, selected: this.picks[label] === o }, quote ? `"${o}"` : o)));
+      return sel;
+    };
     const day = pick('day', ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']), start = pick('start', ['13:00', '14:00', '15:00']);
-    const seats = h('select', { 'aria-label': 'seats' }, h('option', { value: '' }, '?'), ...['8', '16', '23'].map(o => h('option', { value: o }, o)));
+    const seats = pick('seats', ['8', '16', '23'], false);
     const callFb = h('p', { 'aria-live': 'polite', style: { margin: '0.4rem 0 0' } });
+    const accept = () => {
+      [day, start, seats, send].forEach(x => { x.disabled = true; });
+      callFb.replaceChildren(h('strong', { class: 'met' }, 'That is the call the model writes. '),
+        'A tool call is only text like this; the app (the software running the model) reads it and runs the search. Turn tools on and open a tool call block to compare.');
+    };
     const send = h('button', { type: 'button', onclick: () => {
       const ok = [day.value === 'Thu', start.value === '14:00', seats.value === '8'];
       if (ok.every(Boolean)) {
-        this.callOk = true; [day, start, seats, send].forEach(x => { x.disabled = true; });
-        callFb.replaceChildren(h('strong', { class: 'met' }, 'That is the call the model writes. '),
-          'A tool call is only text like this; the app (the software running the model) reads it and runs the search. Turn tools on and open a tool call block to compare.');
+        this.callOk = true; accept();
         this.report();
       } else callFb.replaceChildren(h('strong', { class: 'missed' }, 'Not yet. '),
         !ok[0] || !ok[1] ? 'Check the day and time in the request. ' : '',
@@ -204,6 +228,7 @@ class AgentsA extends Explorable {
       h('div', { class: 'muted', style: { fontSize: '0.85rem' } }, 'Fill in the search the model should send to the booking system.'),
       h('div', { class: 'compose' }, 'rooms.search(day=', day, ', start=', start, ', seats=', seats, ')'),
       h('div', { class: 'row' }, send), callFb);
+    if (this.callOk) accept();
 
     root.append(
       h('div', { class: 'card' }, h('div', { class: 'muted', style: { fontSize: '0.8rem' } }, 'Simulated request'), h('div', { class: 'req' }, REQ_TEXT)),
@@ -253,33 +278,49 @@ class AgentsA extends Explorable {
     }));
     this.checks.replaceChildren(...CHECKS.map((c, i) => h('li', {},
       h('b', { class: { true: 'met', false: 'missed', null: 'skip' }[run.checks[i]] }, MARK[run.checks[i]]), c)));
-    if (key === '11' && this.guess != null && !this.guessShown) {
-      this.guessShown = true;
-      const s = sim.ms / 1000;
-      this.estNote.textContent = `You estimated ${this.guess} s; it took ${s.toFixed(1)} s, ${closeness(this.guess, s)}. That is ${Math.round(sim.ms / SIMS['00'].ms)} times the plain reply.`;
-    }
+    if (key === '11' && this.guess != null && !this.guessShown) this.showGuess();
     this.report();
+  }
+
+  showGuess() {
+    this.guessShown = true;
+    const s = SIMS['11'].ms / 1000;
+    this.estNote.textContent = `You estimated ${this.guess} s; it took ${s.toFixed(1)} s, ${closeness(this.guess, s)}. That is ${Math.round(SIMS['11'].ms / SIMS['00'].ms)} times the plain reply.`;
+  }
+
+  persist() {
+    Object.assign(this.state, {
+      reasoning: this.reasoning, tools: this.tools, tried: [...this.tried], opened: [...this.opened],
+      guess: this.guess, callOk: this.callOk, chose: this.chose, rejected: [...this.rejected], picks: this.picks,
+    });
+    this.save();
   }
 
   // Write: after trying all four, the learner picks a setting for this request.
   chooseCard() {
     const fb = h('div', { 'aria-live': 'polite', style: { marginTop: '0.4rem' } });
-    const opts = h('div', { class: 'opts' }, ...Object.keys(NAME).map(k => h('button', { type: 'button', disabled: true, onclick: e => {
+    const mark = (k, btn) => {
       const c = CHOICE[k];
       fb.replaceChildren(h('strong', { class: c.ok ? 'met' : 'missed' }, `${NAME[k]}: `), c.why);
-      if (!c.ok) { e.currentTarget.disabled = true; this.rejected = true; this.report(); return; }
-      this.chose = k; opts.querySelectorAll('button').forEach(b => { b.disabled = true; });
-      e.currentTarget.classList.add('chosen'); e.currentTarget.setAttribute('aria-pressed', 'true');
+      if (!c.ok) { btn.disabled = true; return false; }
+      opts.querySelectorAll('button').forEach(b => { b.disabled = true; });
+      btn.classList.add('chosen'); btn.setAttribute('aria-pressed', 'true');
+      fb.append(h('div', { class: 'muted', style: { fontSize: '0.85rem', marginTop: '0.3rem' } }, 'The switches, timeline and quality card above now show this setting.'));
+      return true;
+    };
+    const opts = h('div', { class: 'opts' }, ...Object.keys(NAME).map(k => h('button', { type: 'button', disabled: true, 'data-k': k, onclick: e => {
+      if (!mark(k, e.currentTarget)) { this.rejected.add(k); this.report(); return; }
+      this.chose = k;
       // Show the chosen setting above, so the timeline and quality card match it.
       this.reasoning = k[0] === '1'; this.tools = k[1] === '1';
       [this.reasoning, this.tools].forEach((on, i) => {
         this.toggles[i].setAttribute('aria-pressed', String(on));
         this.toggles[i].textContent = `${i ? 'Tools' : 'Reasoning'}: ${on ? 'on' : 'off'}`;
       });
-      fb.append(h('div', { class: 'muted', style: { fontSize: '0.85rem', marginTop: '0.3rem' } }, 'The switches, timeline and quality card above now show this setting.'));
       this.update();
     } }, NAME[k])));
     this.chooseBtns = opts;
+    if (this.chose != null) { opts.dataset.open = '1'; mark(this.chose, opts.querySelector(`[data-k="${this.chose}"]`)); }
     return h('div', { class: 'card choose', style: { marginTop: '0.75rem' } },
       h('strong', {}, 'Which setting would you use for this request?'),
       h('div', { class: 'muted', style: { fontSize: '0.85rem' } }, 'Unlocks once you have tried all four switch combinations above. Two of the four hold up for this request; find one.'),
@@ -289,24 +330,23 @@ class AgentsA extends Explorable {
   report() {
     const kinds = ['think', 'call', 'result'].filter(k => this.opened.has(k)).length;
     if (this.tried.size === 4 && this.chose == null && this.chooseBtns && !this.chooseBtns.dataset.open) {
-      this.chooseBtns.dataset.open = '1'; this.chooseBtns.querySelectorAll('button').forEach(b => { b.disabled = false; });
+      this.chooseBtns.dataset.open = '1';
+      this.chooseBtns.querySelectorAll('button').forEach(b => { b.disabled = this.rejected.has(b.dataset.k); });
     }
+    this.persist();
     const done = this.tried.size + kinds + this.guessShown + this.callOk + (this.chose != null);
     if (done >= 10) {
       this.complete(`A one-paragraph reply can rest on several model calls, hidden reasoning and tool results, so the model processes far more than you read. Here reasoning alone gave an honest partial answer and reasoning plus tools a complete one, at about ${Math.round(SIMS['11'].ms / SIMS['10'].ms)} times the time of reasoning alone (${Math.round(SIMS['11'].ms / SIMS['00'].ms)} times the plain reply with both switches off); you chose ${NAME[this.chose].toLowerCase()}, and with tools on, what the model may do in the booking system is the next question.`);
       return;
     }
-    const need = [];
-    if (this.guess == null) need.push('make your estimate');
-    else if (!this.guessShown) need.push('switch both on to check your estimate');
-    if (!this.callOk) need.push('write the tool call');
-    if (this.tried.size < 4) need.push(`try ${Object.keys(NAME).filter(k => !this.tried.has(k)).map(k => NAME[k].toLowerCase()).join(', ')}`);
-    if (kinds < 3) {
-      const BLK = { think: 'a reasoning block (reasoning on)', call: 'a tool call block (tools on)', result: 'a tool result block (tools on)' };
-      need.push(`open ${['think', 'call', 'result'].filter(k => !this.opened.has(k)).map(k => BLK[k]).join(', ')} in the list of what was written`);
-    }
-    if (this.chose == null) need.push(this.rejected ? 'choose another setting for this request: that one did not hold up' : 'choose a setting for this request');
-    this.progress(done, 10, need.join('; ') + '.');
+    const BLK = { think: 'open a reasoning block (reasoning on)', call: 'open a tool call block (tools on)', result: 'open a tool result block (tools on)' };
+    this.steps([
+      { label: this.guess == null ? 'make your estimate' : 'switch both on to check your estimate', done: this.guessShown },
+      { label: 'write the tool call', done: this.callOk },
+      ...Object.keys(NAME).map(k => ({ label: `try ${NAME[k].toLowerCase()}`, done: this.tried.has(k) })),
+      ...Object.keys(BLK).map(k => ({ label: BLK[k], done: this.opened.has(k) })),
+      { label: this.rejected.size ? 'choose another setting for this request: that one did not hold up' : 'choose a setting for this request', done: this.chose != null },
+    ]);
   }
 }
 

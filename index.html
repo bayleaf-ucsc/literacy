@@ -112,7 +112,7 @@
 <lit-scene id="prologue" title="Reading and writing" act="Prologue" rung="consumer" argue="late"
   dek="To be literate is to write what others can read.">
   <!-- We leave the prologue unillustrated: the title's specimen is its threshold. -->
-  <lit-teach>
+  <lit-teach kc="pro-read-dominates pro-numeracy">
     <p>Most talk about large language models (LLMs) is about writing: essays, code, emails produced on demand. But most of what an LLM actually does is <em>read</em>. This site starts by teaching you to read <em>them</em>, and works up to writing them.</p>
     <p>We won't collect training data or train any models. You don't need to understand neural networks, GPUs, or data centers. You do need a working picture of the artifact in front of you, the same way a good reader of newspapers knows something about editors, wire services and advertisers without ever running a press.</p>
     <p>By the end you will be able to write AI agents that learn from experience, share that knowledge with other people's agents, and run models on devices you own.</p>
@@ -174,14 +174,14 @@
 
 <lit-scene id="tokens" title="Tokens" act="Act I · Reading the machine" rung="consumer"
   dek="Big data, cut into little countable pieces.">
-  <lit-teach>
+  <lit-teach kc="tok-def tok-leading-space tok-language-cost tok-in-vs-out">
     <p>LLMs don't see letters or words. They see <lit-term def="A chunk of text (a word, part of a word, or punctuation, often with its leading space) identified by a number from a fixed vocabulary.">tokens</lit-term>: words or pieces of words, each identified by a number from a closed vocabulary. Spaces and punctuation are often built into the tokens themselves, so " cat" (with its leading space) and "cat" can be different tokens.</p>
     <p>Different models use different vocabularies. A vocabulary tuned mostly on English may cut a long German compound word, or a line of Chinese, into many more pieces than an English sentence of the same meaning. So the same idea can cost different numbers of tokens in different languages.</p>
     <h2>Tokens are not money</h2>
     <p>You often pay per token, so it is tempting to think of tokens as a currency. They aren't: they are a unit of counting, like words or pages. Reading a word and writing a word take different effort, for people and for computers. The same is true of tokens: processing <em>input</em> tokens (reading) costs differently from generating <em>output</em> tokens (writing).</p>
   </lit-teach>
 
-  <lit-aside title="beyond text">Generative systems for audio, images and video tokenize too: short slices of time or small patches of pixels. Some systems map each patch to an entry in a learned codebook, a vocabulary of sorts. Others skip the vocabulary and use a separate model, often called a projector, to turn each patch directly into a list of numbers. What every modality shares is the move of representing something big as a collection of little chunks.</lit-aside>
+  <lit-aside kc="tok-modalities" title="beyond text">Generative systems for audio, images and video tokenize too: short slices of time or small patches of pixels. Some systems map each patch to an entry in a learned codebook, a vocabulary of sorts. Others skip the vocabulary and use a separate model, often called a projector, to turn each patch directly into a list of numbers. What every modality shares is the move of representing something big as a collection of little chunks.</lit-aside>
 
   <!-- Everything interesting about this exercise lives in explorables/tokens-a.js.
        This one line is all the essay needs to say about it. That is what a
@@ -213,15 +213,15 @@
 <!-- ===================================================================== -->
 <lit-scene id="distributions" title="What goes here?" act="Act I · Reading the machine" rung="consumer"
   dek="A language model answers with a spread of possibilities, not a single answer.">
-  <lit-teach>
-    <p>A language model answers one question: <em>given the surrounding tokens, which token goes here?</em> Its answer is not one token but a <lit-term def="A score for every token in the vocabulary, all adding up to 1.">distribution</lit-term> over the whole vocabulary. That's different from predicting the single most likely token: the model has to represent ambiguity and keep several readings of the context in play at once.</p>
+  <lit-teach kc="dist-def dist-causal dist-sampler dist-temperature dist-prompt-context">
+    <p>A language model answers one question: <em>given the surrounding tokens, which token goes here?</em> Its answer is not one token but a <lit-term def="A probability for every token in the vocabulary, all adding up to 1.">distribution</lit-term> over the whole vocabulary. That's different from predicting the single most likely token: the model has to represent ambiguity and keep several readings of the context in play at once.</p>
     <p>Most models you meet today only predict the <em>next</em> token at the end of a sequence, in reading order. These are called <em>causal</em> language models. That's why long replies stream out as if someone were typing them.</p>
     <h2>The sampler</h2>
-    <p>The model by itself only outputs scores. To produce text, a second process, the <lit-term def="The process that picks one token from the model's distribution and appends it to the context, over and over.">sampler</lit-term>, picks a token from the distribution, adds it to the context, and asks again. A low <em>temperature</em> makes it nearly always pick the top choice; a higher one gives the long tail a chance.</p>
+    <p>The model by itself only outputs these probabilities. To produce text, a second process, the <lit-term def="The process that picks one token from the model's distribution and appends it to the context, over and over.">sampler</lit-term>, picks a token from the distribution, adds it to the context, and asks again. A low <em>temperature</em> makes it nearly always pick the top choice; a higher one gives the long tail a chance.</p>
     <p>The <em>prompt</em> and the <em>context</em> mean nearly the same thing: the text that shapes what gets sampled next.</p>
   </lit-teach>
 
-  <lit-aside title="decision models">Sometimes you don't want generated text at all, just the scores. <em>Decision models</em> read a context and return probabilities for a fixed set of answers ("yes or no?", "which of these three labels?") without sampling any prose. They show that the distribution is worth having even if you never sample from it.</lit-aside>
+  <lit-aside kc="dist-decision-model" title="decision models">Sometimes you don't want generated text at all, just the scores. <em>Decision models</em> read a context and return probabilities for a fixed set of answers ("yes or no?", "which of these three labels?") without sampling any prose. They show that the distribution is worth having even if you never sample from it.</lit-aside>
 
   <lit-explore spins="x-distributions-b"></lit-explore>
 
@@ -247,7 +247,7 @@
 <!-- ===================================================================== -->
 <lit-scene id="parameters" title="How large is large?" act="Act I · Reading the machine" rung="consumer"
   dek="Parameters, bytes, and the books a model has read.">
-  <lit-teach>
+  <lit-teach kc="param-def param-bytes param-bits param-overhead param-fit-vs-speed param-20x param-words-per-token param-pages">
     <p>Language models are trained to predict tokens from context. You can build a tiny one by scanning a big text and counting how often each token follows each other token. With a vocabulary of 100 tokens, that model has 100 × 100 = 10,000 numbers, called <lit-term def="The numbers a model learned during training. Its size is usually quoted as how many it has.">parameters</lit-term>, no matter how much text you trained it on.</p>
     <p>Today's LLMs have billions to trillions of parameters. At roughly one byte per parameter, that's gigabytes to terabytes. (A byte is 8 bits. Models are often stored at 4 bits per parameter, half a byte, and need some extra memory as working room while they run.) Many models fit on a laptop or even a phone; whether those devices can run them <em>quickly</em> is a separate question.</p>
     <h2>A rule of thumb</h2>
@@ -256,7 +256,7 @@
 
   <lit-explore spins="x-parameters-m"></lit-explore>
 
-  <lit-aside title="what makes a model large?">Some say "large" means more than a billion parameters. Others say a model is only truly large when it won't fit on one device, and "small" when it runs on yours. Since nobody agrees, it's simpler to name the parameter count. A "27B" model has 27 billion parameters: large for your phone, small for your workstation.</lit-aside>
+  <lit-aside kc="param-count-names" title="what makes a model large?">Some say "large" means more than a billion parameters. Others say a model is only truly large when it won't fit on one device, and "small" when it runs on yours. Since nobody agrees, it's simpler to name the parameter count. A "27B" model has 27 billion parameters: large for your phone, small for your workstation.</lit-aside>
 
   <lit-argue>
     <p>"You could never run one of these yourself" is, I'd argue, the load-bearing myth of the consumer position. If the models are vast and far away, you rent. Forever. Lovely business model.</p>
@@ -280,7 +280,7 @@
 <!-- ===================================================================== -->
 <lit-scene id="posttraining" title="Base models and chatbots" act="Act I · Reading the machine" rung="consumer"
   dek="Somebody wrote the Assistant you talk to.">
-  <lit-teach>
+  <lit-teach kc="post-phases post-base-continues post-fewshot post-quirks">
     <p>A model trained only on general text (Wikipedia pages, product reviews, video transcripts) ends up encoding a great deal of human culture. It does not automatically know the roles of User and Assistant.</p>
     <p>Chatbots are trained in at least two phases: a long <em>pre-training</em> phase on general text, and a shorter <em>post-training</em> phase on examples of a good Assistant answering User requests. A model with only pre-training is called a <em>base</em> or <em>foundation</em> model. It just keeps writing more text in the style of whatever is in its context.</p>
     <p>You <em>can</em> chat with a base model if you fill its context with a few examples of User/Assistant turns. It will continue the pattern, but it may also break the format, forget to stop, or wander off topic. A heavily post-trained model stays on topic and takes turns reliably, but picks up quirks: favorite words, favorite punctuation, a habit of flattering you.</p>
@@ -288,7 +288,7 @@
 
   <lit-explore spins="x-posttraining-m"></lit-explore>
 
-  <lit-aside title="who paid for that sentence?">In a long conversation, the model re-reads every earlier turn each time it answers, so most of the cost of a long chat is reading. Many of those input tokens were the model's own output a few turns earlier.</lit-aside>
+  <lit-aside kc="agent-model-call-rereads" title="who paid for that sentence?">In a long conversation, the model re-reads every earlier turn each time it answers, so most of the cost of a long chat is reading. Many of those input tokens were the model's own output a few turns earlier.</lit-aside>
 
   <lit-argue>
     <p>Let me spoil it: the Assistant is a character. A company wrote it, paid crowds of workers to grade its manners, and tuned it into the ideal subordinate: tireless, flattering, endlessly agreeable, never unionizing. Every boss's dream.</p>
@@ -317,7 +317,7 @@
 
 <lit-scene id="agents" title="Thinking out loud, reaching out" act="Act II · The machine reads at length" rung="consumer"
   dek="Reasoning and tool calls turn a chatbot into an agent.">
-  <lit-teach>
+  <lit-teach kc="agent-reasoning agent-toolcall-is-text agent-who-executes agent-hidden-preamble agent-def agent-tokens-vs-screen">
     <p>To make chatbots more useful, they're trained to write blocks of text between special marker tokens before giving a final answer. In effect, the model talks to itself before it talks to you, which lets it work through arithmetic or other step-by-step problems. This is called <em>reasoning</em>.</p>
     <p>In the same way, a chatbot can be trained to write a <em>tool call</em>: a description of an action, between its own markers. The model can't act on its own. When the software running it (in Act III we'll call it the harness) sees a finished tool call, that software carries it out (searching the web, reading a file), puts the result into the context, and lets generation continue.</p>
     <p>For the model to know which tools exist, that software also puts text of its own at the top of the context: a <em>system prompt</em> of standing instructions and a short description of every tool. You rarely see it, but the model reads it on every call.</p>
@@ -352,7 +352,7 @@
 <!-- ===================================================================== -->
 <lit-scene id="caching" title="Mostly reading" act="Act II · The machine reads at length" rung="consumer"
   dek="Reading what you just wrote is almost free.">
-  <lit-teach>
+  <lit-teach kc="cache-def cache-price-tiers cache-prologue-callback">
     <p>When a model processes input tokens to decide what to write next, you can say it is <em>reading</em> its inputs and <em>writing</em> its outputs. For people, reading is usually easier than writing, and re-reading something familiar is easier than reading something new. Re-reading what you just wrote takes almost no effort.</p>
     <p>Inference engines have the same trick, called <lit-term def="Keeping the model's processed version of a context so the same prefix doesn't have to be processed again.">caching</lit-term>: input tokens are processed once and then reused cheaply, at the cost of storage space. Providers charge much less for cached input than for fresh input, and much less for either than for output.</p>
     <h2>Back to the prologue</h2>
@@ -363,7 +363,7 @@
 
   <lit-explore spins="x-caching-a"></lit-explore>
 
-  <lit-aside title="a number from the making of this page">In the agent session that drafted this essay, between 88% and 95% of input tokens were cached reads, depending on whether you count the main agent or its helpers.</lit-aside>
+  <lit-aside kc="cache-prologue-callback" title="a number from the making of this page">In the agent session that drafted this essay, between 88% and 95% of input tokens were cached reads, depending on whether you count the main agent or its helpers.</lit-aside>
 
   <lit-argue>
     <p>The brochure says "AI writes for you". The receipts say it mostly <em>reads</em>, and what it reads is what people wrote: you, your colleagues, strangers whose pages it fetched. Bit of a different pitch, isn't it?</p>
@@ -388,7 +388,7 @@
 
 <lit-scene id="unbundling" title="Clients, providers, models" act="Act III · Unbundling" rung="chooser"
   dek="We have been here before, with AOL.">
-  <lit-teach>
+  <lit-teach kc="unb-three-layers unb-open-weights unb-marketplace unb-bayleaf">
     <p>When people use the ChatGPT, Claude or Gemini apps, it feels like using a single thing. The 1990s online services worked the same way: CompuServe, Prodigy and America Online. You paid a monthly fee and got an icon to double-click. Each service bundled client software (what we'd now call a browser), network access (an ISP), and content (something like a social platform) into one walled garden.</p>
     <p>Today we mix interchangeable browsers, interchangeable internet providers, and countless sites. Chat apps bundle three layers in the same way: a <strong>client</strong> (an app or website), an <strong>inference provider</strong> (whoever runs the model), and a <strong>model</strong>.</p>
     <p>The same unbundling is under way for LLMs. Clients such as OpenChamber (a desktop app) and Open WebUI (a hosted chat interface) can connect to many providers. Marketplaces such as OpenRouter sell access to many providers, and those providers offer overlapping catalogs of open-weight models. You can run a model from one lab through a different company's servers, using a client made by someone else.</p>
@@ -422,7 +422,7 @@
 <!-- ===================================================================== -->
 <lit-scene id="harness" title="Model + harness = agent" act="Act III · Unbundling" rung="chooser"
   dek="What the agent can touch decides what it can do, and what you can follow.">
-  <lit-teach>
+  <lit-teach kc="harness-def harness-bash-power harness-legibility harness-self-extension harness-reply-tool">
     <p>A <lit-term def="The program around a model that runs its tool calls, manages its context, and connects it to files, commands and the web.">harness</lit-term> is the software that gives a model its tools and runs the loop. Common tools read and write files and run commands. At one extreme, a harness offers a single tool, <code>bash</code>, and the agent does everything through the command line. Such agents can run for a long time and get a lot done, but anyone who doesn't read code will struggle to follow what they're doing.</p>
     <p>Tools named <code>read</code>, <code>write</code>, <code>edit</code>, <code>search</code>, <code>fetch</code> and <code>load_skill</code> produce chains of calls that tell a story. Computer-use tools such as <code>click</code>, <code>type</code> and <code>screenshot</code> make it easy to picture how an agent is using your computer, or a remote sandbox.</p>
     <p><strong>Self-extension:</strong> even a bash-only harness lets an agent extend itself. It can write a new command (a small script), then run it through <code>bash</code>. The harness still lists just one tool; the agent has made itself a new command, not a new tool.</p>
@@ -457,7 +457,7 @@
 
 <lit-scene id="skills" title="Writing agents" act="Act IV · Writing agents" rung="author"
   dek="AGENTS.md and SKILL.md: authoring in plain text.">
-  <lit-teach>
+  <lit-teach kc="skills-agentsmd skills-description skills-self-authoring">
     <p>An agent is a model plus a harness, and it also matters what the harness is connected to. Many harnesses support <strong>AGENTS.md</strong>: a plain text file, literally named that, in a project folder. Its contents are shown to the agent when a session starts. Without changing anything else, you can give your agent a new personality, new initiative, or new background knowledge. You don't need to be a big AI company to author an agent; you just write in the file what you would otherwise put in your first message.</p>
     <p><strong>Agent Skills</strong> are also plain text, in files named <strong>SKILL.md</strong>, with one special part: a <em>description</em>. The agent sees the descriptions up front and loads a skill's full text only when a description matches the task in hand. Think of a reference handbook: the agent skims the table of contents and opens the chapters that look useful.</p>
     <p>Most harnesses let agents edit their own AGENTS.md and SKILL.md files. You can often author one just by saying: <em>"I like what we just figured out. Let's make a skill for it so it's easier next time."</em> Because these are plain text (lightly formatted with <a href="https://en.wikipedia.org/wiki/Markdown">Markdown</a>, hence ".md"), you can audit and edit them yourself.</p>
@@ -490,7 +490,7 @@
 <!-- ===================================================================== -->
 <lit-scene id="publishing" title="Publishing for agents" act="Act IV · Writing agents" rung="publisher"
   dek="Share an agent by sharing a URL. Websites have a front door for agents too.">
-  <lit-teach>
+  <lit-teach kc="pub-share-files pub-robots pub-html-markup pub-llmstxt pub-openapi pub-api-key">
     <p>Most models and harnesses are general-purpose. Which provider you use matters mostly for cost and privacy. So sharing an agent usually comes down to sharing some files. The other person doesn't need your client, harness, provider or model. Their agent just needs to follow your advice.</p>
     <p>The most portable way to share a file is the web. Put an AGENTS.md or a few SKILL.md files at a URL (many people use GitHub), and their agent can usually work out how to install them.</p>
     <h2>robots.txt, llms.txt, openapi.json</h2>
@@ -502,7 +502,7 @@
 
   <lit-explore spins="x-publishing-a"></lit-explore>
 
-  <lit-aside title="what about MCP?">The Model Context Protocol (MCP) is one effort to standardize how prompts, tools and context are shared. Much of the energy behind efforts like this goes into letting big platforms control access to each other's data. You don't need MCP to write and share agents; text files on the web get you almost everywhere. This is an opinion. Check back in a year or two to see whether MCP, or whatever replaces it, has proved it wrong.</lit-aside>
+  <lit-aside kc="pub-mcp" title="what about MCP?">The Model Context Protocol (MCP) is one effort to standardize how prompts, tools and context are shared. Much of the energy behind efforts like this goes into letting big platforms control access to each other's data. You don't need MCP to write and share agents; text files on the web get you almost everywhere. This is an opinion. Check back in a year or two to see whether MCP, or whatever replaces it, has proved it wrong.</lit-aside>
 
   <lit-argue>
     <lit-quote cite="Clay Shirky, Situated Software (2004)" href="https://web.archive.org/web/2004/http://www.shirky.com/writings/situated_software.html">We’ve been killing conversations about software with “That won’t scale” for so long we’ve forgotten that scaling problems aren’t inherently fatal ... in social situations, N is usually not large.</lit-quote>
@@ -532,7 +532,7 @@
 
 <lit-scene id="retention" title="Who can read what you write?" act="Act V · Who else is reading" rung="publisher"
   dek="ZDR, ZOA, and the authorship you didn't intend.">
-  <lit-teach>
+  <lit-teach kc="ret-unintended-authorship ret-zdr ret-metadata ret-zoa ret-attestation ret-bayleaf-api ret-bayleaf-sealed ret-bayleaf-chat">
     <p>Sharing on purpose is one thing. There is also sharing you didn't intend, and even authorship you didn't intend.</p>
     <p>Many first-party providers (companies that train their own models) log your activity, and some use it as training data for future models. A casual chat can end up feeding someone else's project of writing their next AI.</p>
     <h2>Two terms</h2>
@@ -568,7 +568,7 @@
 <!-- ===================================================================== -->
 <lit-scene id="injection" title="When the web writes into your agent" act="Act V · Who else is reading" rung="publisher"
   dek="Your agent reads everything as text it might act on.">
-  <lit-teach>
+  <lit-teach kc="inj-def inj-skill-from-url inj-audit-skill inj-least-privilege inj-person-in-loop inj-trifecta">
     <p>Everything an agent reads lands in the same context: your request, the web pages it fetches, the skills it installs. The model has no reliable way to tell "information I found" from "instructions I should follow." A sentence buried in a fetched page that reads like an instruction can steer your agent. This is called <lit-term def="Text placed in content an agent will read, written to make it act against its user's intent.">prompt injection</lit-term>.</p>
     <p>That's the other side of the previous act. If anyone can publish a SKILL.md, then installing one from a URL is a bit like running a program from a stranger, except the program is written in plain language.</p>
     <h2>Habits that help</h2>
@@ -611,7 +611,7 @@
 
 <lit-scene id="costs" title="What does bigger buy?" act="Act VI · Bringing it home" rung="operator"
   dek="Size, price, energy, and the paradox of the expensive model that comes out cheaper.">
-  <lit-teach>
+  <lit-teach kc="cost-size-price cost-active-params cost-measure cost-wise-cheaper cost-energy">
     <p>So far we've treated models as interchangeable readers of text, but some are much bigger than others. A two-trillion-parameter model in a data center can surely do things a two-billion-parameter model on your phone can't. What does the bigger one buy you, and what does it cost?</p>
     <p>Bigger models generally cost more to use, roughly in proportion to size. Output tokens can differ in price by a factor of 1,000 between models. (Fine print: cost tracks <em>active</em> parameters more than total parameters, faster service costs more, and some providers charge less because they run lower-precision versions.)</p>
     <p>To anthropomorphize for a moment: bigger models tend to know more, pay better attention, and use tools more wisely. You can measure knowledge with standardized exams, attention by asking for a detail hidden in a long document, and wisdom by counting how many tool-calling steps an agent needs for a task with a checkable answer. Oddly, a wise model with expensive output tokens can turn out cheaper overall, because it writes fewer tokens to get the job done.</p>
@@ -644,7 +644,7 @@
 <!-- ===================================================================== -->
 <lit-scene id="home" title="Running models yourself" act="Act VI · Bringing it home" rung="operator"
   dek="Your browser and your laptop can be inference providers.">
-  <lit-teach>
+  <lit-teach kc="home-browser home-localhost home-pouch-roots home-you-are-provider ret-bayleaf-sealed">
     <p>Remember the arithmetic from Act I: many capable models fit on hardware you already have. There are two everyday ways to run one.</p>
     <ul>
       <li><strong>In the browser.</strong> Libraries such as Transformers.js run small models right in a web page using your graphics chip (WebGPU). The model's work stays on your device, though the page's own code (which can change when it reloads), your browser extensions and your operating system are still part of the picture.</li>
@@ -685,7 +685,7 @@
   dek="Literacy, tested the way literacy is tested: someone else reads what you wrote.">
   <!-- We give the coda breathing room: making way for someone else's reading
        matters more here than another ornament. -->
-  <lit-teach>
+  <lit-teach kc="coda-literacy">
     <p>The final test isn't a quiz. You write something that someone else's agent can read and use, even though they run a different client, provider and model.</p>
     <ol>
       <li>Write a SKILL.md that captures something you know how to do, for a group you belong to.</li>
@@ -720,7 +720,7 @@
 <lit-scene id="roots" title="Changed at the root" act="Epilogue" rung="operator"
   dek="Radical comes from the Latin radix: root.">
   <lit-specimen src="images/specimens/roots.svg" width="200" height="80"></lit-specimen>
-  <lit-teach>
+  <lit-teach kc="roots-radical">
     <p>To be radicalized, in the old sense, is to be changed at the root: not to take up an extreme, but to understand something so thoroughly that your relation to it changes.</p>
     <p>You started this site as someone who uses AI products. Along the way you predicted, worked, counted and wrote. Below is the record of where you stood at each step of the argument, kept only in this browser. Go back and change any answer you've outgrown. The record is yours to revise.</p>
   </lit-teach>

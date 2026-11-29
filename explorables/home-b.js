@@ -94,6 +94,16 @@ class HomeB extends Explorable {
     after: 'Move a request toward home one stop at a time, naming what each step traded, and stop wherever it is enough for you. There, say why, estimate an hour of laptop electricity if you have not yet, decide what to do for a colleague or classmate who wants your setup, and draft them a note that covers all three points (costs and model sizes are illustrative; Pouch is experimental).',
   };
 
+  // The checker above refreshed the fit and memory budgets. ZDR and
+  // attestation date from Act V, so each stop's ledger defines them in passing
+  // where they matter; the electricity arithmetic is given in the estimate.
+  static knowledge = {
+    needs: { 'home-tradeoffs': 'taught-here', 'home-browser': 'assumed', 'home-localhost': 'assumed',
+      'home-memory-budgets': 'assumed', 'param-fit': 'assumed', 'ret-bayleaf-sealed': 'assumed',
+      'ret-zdr': 'taught-here', 'ret-attestation': 'taught-here', 'cost-energy': 'assumed' },
+    teaches: ['home-tradeoffs', 'home-power-cost', 'home-you-are-provider'],
+  };
+
   static literacies = {
     read: 'You read a four-row ledger at each stop, name the trade the step made, and decide where to stop.',
     write: 'You write why your stop is enough, then draft the note you would send a colleague or classmate who wants to use your setup.',
@@ -139,14 +149,15 @@ class HomeB extends Explorable {
   `;
 
   mount(root) {
-    this.at = 0;
-    this.answers = STOPS.map(() => null); // index of the option picked at each stop
-    this.stop = null; // the stop the learner chose to finish at
-    this.ending = null;
-    this.estimate = null; // cents per hour of generating, the learner's guess
-    this.reason = '';
-    this.note = '';
-    this.ticks = CHECKS.map(() => false);
+    const s = this.state;
+    this.at = s.at ?? 0;
+    this.answers = STOPS.map((_, i) => s.answers?.[i] ?? null); // index of the option picked at each stop
+    this.stop = s.stop ?? null; // the stop the learner chose to finish at
+    this.ending = s.ending ?? null;
+    this.estimate = s.estimate ?? null; // cents per hour of generating, the learner's guess
+    this.reason = s.reason || '';
+    this.note = s.note || '';
+    this.ticks = CHECKS.map((_, k) => !!s.ticks?.[k]);
 
     this.trackItems = STOPS.map(s => h('li', {}, s.name));
     this.stage = h('div', { class: 'card stop', 'aria-live': 'polite' });
@@ -163,6 +174,13 @@ class HomeB extends Explorable {
       this.endingBox,
     );
     this.render();
+    this.finish();
+  }
+
+  keep() {
+    Object.assign(this.state, { at: this.at, answers: this.answers, stop: this.stop, ending: this.ending,
+      estimate: this.estimate, reason: this.reason, note: this.note, ticks: this.ticks });
+    this.save();
   }
 
   go(i) {
@@ -187,26 +205,26 @@ class HomeB extends Explorable {
 
   // The status line names what is left, from wherever the learner is now.
   status() {
+    this.keep(); // every change ends here, through render() or finish()
     const s = STOPS[this.at];
-    let left;
     if (this.stop == null) {
-      left = s.q && this.answers[this.at] == null ? ['answer “What did this step trade?” to move on']
-        : s.est && this.estimate == null ? ['estimate what an hour of generating costs']
-        : [this.at === STOPS.length - 1 ? 'stop here, or step back to a stop that is enough for you' : 'move closer to home, or stop where it is enough for you'];
+      // Before stopping, the next move is a single instruction, not a checklist.
+      const next = s.q && this.answers[this.at] == null ? 'Answer “What did this step trade?” to move on.'
+        : s.est && this.estimate == null ? 'Estimate what an hour of generating costs.'
+        : this.at === STOPS.length - 1 ? 'Stop here, or step back to a stop that is enough for you.' : 'Move closer to home, or stop where it is enough for you.';
+      this.progress(this.answers.filter(a => a != null).length, STOPS.length - 1, next);
     } else {
       const unticked = CHECKS.filter((_, k) => !this.ticks[k]);
-      left = [
-        ...STOPS.slice(1, this.stop + 1).filter((_, k) => this.answers[k + 1] == null).map(x => `name the trade at ${x.name}`),
-        words(this.reason) < 6 && 'say why this stop is enough (at least 6 words)',
-        this.estimate == null && 'estimate what an hour of generating costs',
-        this.ending == null && 'choose what to do for your colleague or classmate',
-        this.ending != null && (words(this.note) < 5 ? 'draft the note and tick what it covers'
-          : unticked.length && `revise and tick the note until it says ${unticked.join('; ')}`),
-      ].filter(Boolean);
+      const drafted = words(this.note) >= 5;
+      this.steps([
+        ...STOPS.slice(1, this.stop + 1).map((x, k) => ({ label: `name the trade at ${x.name}`, done: this.answers[k + 1] != null })),
+        { label: 'say why this stop is enough (at least 6 words)', done: words(this.reason) >= 6 },
+        { label: 'estimate what an hour of generating costs', done: this.estimate != null },
+        { label: 'choose what to do for your colleague or classmate', done: this.ending != null },
+        { label: drafted && unticked.length ? `revise and tick the note until it says ${unticked.join('; ')}` : 'draft the note and tick what it covers',
+          done: drafted && !unticked.length },
+      ]);
     }
-    if (!left.length) return;
-    const n = left.join('; ');
-    this.progress(this.answers.filter(a => a != null).length, STOPS.length - 1, n[0].toUpperCase() + n.slice(1) + '.');
   }
 
   // Rough: a laptop drawing ~50 W while generating, electricity at ~$0.30 per kWh.

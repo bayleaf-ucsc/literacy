@@ -127,6 +127,15 @@ class RetentionB extends Explorable {
     after: 'Now the same distinction on six real-world setups, including BayLeaf\'s: guess the in-flight count, make your call on each card before revealing it, then write a note to the student about what you will do.',
   };
 
+  static knowledge = {
+    needs: {
+      'ret-bayleaf-api': 'assumed', 'ret-bayleaf-sealed': 'assumed', 'ret-bayleaf-chat': 'assumed',
+      'ret-zdr': 'assumed', 'ret-metadata': 'assumed', 'ret-attestation': 'assumed',
+      'ret-unintended-authorship': 'assumed', 'ret-client-history': 'assumed',
+    },
+    teaches: ['ret-consent'],
+  };
+
   static css = `
     .story { margin-top: 0; }
     .steps { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-bottom: 0.6rem; }
@@ -157,20 +166,36 @@ class RetentionB extends Explorable {
   `;
 
   mount(root) {
-    this.i = 0;
-    this.answers = CASES.map(() => ({ later: new Set(), flight: null, revealed: false }));
-    this.guess = null;
-    this.told = false;
+    const s = this.state;
+    this.i = s.i ?? 0;
+    this.answers = CASES.map((_, i) => {
+      const a = s.answers?.[i];
+      return { later: new Set(a?.later), flight: a?.flight ?? null, revealed: !!a?.revealed };
+    });
+    this.guess = s.guess ?? null;
+    this.note = s.note ?? { route: '', setup: '', who: '', flight: '' };
+    this.told = !!s.told;
     this.guessBox = h('div', { class: 'card guess', 'aria-live': 'polite' });
-    this.steps = h('div', { class: 'steps', role: 'group', 'aria-label': 'Scenario cards' });
+    this.cardNav = h('div', { class: 'steps', role: 'group', 'aria-label': 'Scenario cards' });
     this.body = h('div');
     this.summary = h('div');
     this.tell = h('div');
     root.append(
       h('p', { class: 'story' }, 'You are a TA with a student\'s personal essay, about their family. You want help drafting kind, specific feedback. The student has not been asked. ', h('span', { class: 'muted' }, 'Before deciding anything, trace where the essay would go: same message, six setups. All scenarios are simplified.')),
-      this.guessBox, this.steps, this.body, this.summary, this.tell);
+      this.guessBox, this.cardNav, this.body, this.summary, this.tell);
+    // A restored note step should not pull focus (and the page) down to itself on load.
+    this.restoring = true;
     this.renderGuess();
     this.render();
+    this.restoring = false;
+  }
+
+  persist() {
+    Object.assign(this.state, {
+      i: this.i, guess: this.guess, told: this.told, note: this.note,
+      answers: this.answers.map(a => ({ later: [...a.later], flight: a.flight, revealed: a.revealed })),
+    });
+    this.save();
   }
 
   renderGuess() {
@@ -179,7 +204,7 @@ class RetentionB extends Explorable {
         h('div', {}, h('strong', {}, 'Guess first: '), 'in how many of the six setups could someone besides you read the essay while it is being answered?'),
         h('ol', { class: 'muted', style: { margin: '0.3rem 0 0', paddingLeft: '1.4rem', fontSize: '0.85rem' } }, CASES.map(c => h('li', {}, c.title))),
         h('div', { class: 'row', role: 'group', 'aria-label': 'Your guess', style: { marginTop: '0.4rem' } },
-          [0, 1, 2, 3, 4, 5, 6].map(n => h('button', { type: 'button', onclick: () => { this.guess = n; this.renderGuess(); this.render(); } }, String(n)))));
+          [0, 1, 2, 3, 4, 5, 6].map(n => h('button', { type: 'button', onclick: () => { this.guess = n; this.persist(); this.renderGuess(); this.render(); } }, String(n)))));
       return;
     }
     const done = this.answers.every(a => a.revealed), off = Math.abs(this.guess - FLIGHT_COUNT);
@@ -189,10 +214,13 @@ class RetentionB extends Explorable {
 
   renderTell() {
     if (!this.answers.every(a => a.revealed) || this.tell.firstChild) return;
-    const route = h('select', { 'aria-label': 'What you will do' }, h('option', { value: '' }, 'choose...'), ROUTES.map(([v, t]) => h('option', { value: v }, t)));
-    const setup = h('select', { 'aria-label': 'Setup' }, h('option', { value: '' }, 'choose a setup...'), CASES.map((c, i) => h('option', { value: String(i) }, c.title)));
-    const who = h('select', { 'aria-label': 'Who could read it a month from now' }, h('option', { value: '' }, 'choose...'), TELL.map(([t], i) => h('option', { value: String(i) }, t)));
-    const flight = h('select', { 'aria-label': 'Who could read it in flight' }, h('option', { value: '' }, 'choose...'), FLIGHT.map(([t], i) => h('option', { value: String(i) }, t)));
+    // Each blank remembers the reader's pick in this.note.
+    const blank = (key, label, first, opts) => h('select', { 'aria-label': label, onchange: e => { this.note[key] = e.target.value; this.persist(); } },
+      h('option', { value: '' }, first), opts.map(([v, t]) => h('option', { value: v, selected: this.note[key] === v }, t)));
+    const route = blank('route', 'What you will do', 'choose...', ROUTES);
+    const setup = blank('setup', 'Setup', 'choose a setup...', CASES.map((c, i) => [String(i), c.title]));
+    const who = blank('who', 'Who could read it a month from now', 'choose...', TELL.map(([t], i) => [String(i), t]));
+    const flight = blank('flight', 'Who could read it in flight', 'choose...', FLIGHT.map(([t], i) => [String(i), t]));
     const sentence = h('p', { style: { margin: '0.4rem 0 0' } });
     const msg = h('div', { 'aria-live': 'polite', style: { marginTop: '0.4rem' } });
     const disclose = [' A month from now, ', who, '. While it is being answered, ', flight, '.'];
@@ -232,7 +260,8 @@ class RetentionB extends Explorable {
         }[r];
         if (!c.flight) after += ' The "no one" in flight holds only as far as the hardware, attestation or your own device hold.';
       }
-      this.told = true; route.disabled = setup.disabled = who.disabled = flight.disabled = btn.disabled = true;
+      this.told = true; this.persist();
+      route.disabled = setup.disabled = who.disabled = flight.disabled = btn.disabled = true;
       msg.replaceChildren(h('span', { class: 'ok' }, 'Sent. '), after);
       this.renderSummary();
     } }, 'Send note');
@@ -242,15 +271,17 @@ class RetentionB extends Explorable {
       h('p', { style: { margin: '0.4rem 0 0' } }, 'I will ', route, '.'),
       sentence,
       h('div', { class: 'row', style: { marginTop: '0.4rem' } }, btn), msg));
+    // A note already sent: show it sent again, with its verdict.
+    if (this.told) { btn.click(); return; }
     // The tally above can read like an ending; this last step is not optional.
-    route.focus();
+    if (!this.restoring) route.focus();
   }
 
   render() {
-    this.steps.replaceChildren(...CASES.map((c, i) => h('button', {
+    this.cardNav.replaceChildren(...CASES.map((c, i) => h('button', {
       type: 'button', 'aria-current': i === this.i ? 'step' : false, 'data-done': this.answers[i].revealed,
       'aria-label': `Card ${i + 1}: ${c.title}${this.answers[i].revealed ? ' (revealed)' : ''}`,
-      onclick: () => { this.i = i; this.render(); },
+      onclick: () => { this.i = i; this.persist(); this.render(); },
     }, `Card ${i + 1}`)));
 
     if (this.guess == null) {
@@ -264,15 +295,15 @@ class RetentionB extends Explorable {
       const truth = c.later.includes(id), mine = a.later.has(id);
       return h('div', {},
         h('label', { class: 'opt' },
-          h('input', { type: 'checkbox', checked: mine, disabled: a.revealed, onchange: e => { e.target.checked ? a.later.add(id) : a.later.delete(id); } }),
+          h('input', { type: 'checkbox', checked: mine, disabled: a.revealed, onchange: e => { e.target.checked ? a.later.add(id) : a.later.delete(id); this.persist(); } }),
           h('span', {}, label)),
         a.revealed ? this.verdict(truth === mine, `Answer: ${truth ? 'yes' : 'no'}.${truth === mine ? '' : ` You said ${mine ? 'yes' : 'no'}.`}`, c.why[id]) : null);
     });
     const flightOpts = [['yes', 'Yes, if they chose to'], ['no', 'No one could']].map(([v, label]) => h('label', { class: 'opt' },
-      h('input', { type: 'radio', name, value: v, checked: a.flight === v, disabled: a.revealed, onchange: () => { a.flight = v; this.revealBtn.disabled = false; } }),
+      h('input', { type: 'radio', name, value: v, checked: a.flight === v, disabled: a.revealed, onchange: () => { a.flight = v; this.revealBtn.disabled = false; this.persist(); } }),
       h('span', {}, label)));
     const flightTruth = c.flight ? 'yes' : 'no';
-    this.revealBtn = h('button', { type: 'button', class: 'primary', disabled: a.revealed || !a.flight, onclick: () => { a.revealed = true; this.render(); } }, 'Reveal');
+    this.revealBtn = h('button', { type: 'button', class: 'primary', disabled: a.revealed || !a.flight, onclick: () => { a.revealed = true; this.persist(); this.render(); } }, 'Reveal');
 
     this.body.replaceChildren(h('div', { class: 'card' },
       h('h3', { tabindex: '-1' }, `Card ${this.i + 1}. ${c.title}`),
@@ -283,7 +314,7 @@ class RetentionB extends Explorable {
       h('div', { class: 'row nav' },
         a.revealed ? h('span', { class: 'muted' }, `${this.score(this.i)} of 5 right`) : h('span', { class: 'muted' }, 'Tick everyone who applies, then answer the second question.'),
         a.revealed
-          ? (this.i < CASES.length - 1 ? h('button', { type: 'button', class: 'primary', onclick: () => { this.i++; this.render(); this.focusCard(); } }, 'Next card') : null)
+          ? (this.i < CASES.length - 1 ? h('button', { type: 'button', class: 'primary', onclick: () => { this.i++; this.persist(); this.render(); this.focusCard(); } }, 'Next card') : null)
           : this.revealBtn)));
 
     this.renderGuess();
@@ -310,12 +341,16 @@ class RetentionB extends Explorable {
 
   renderSummary() {
     const n = this.answers.filter(a => a.revealed).length;
+    const left = CASES.map((_, i) => i).filter(i => !this.answers[i].revealed).map(i => `Card ${i + 1}`);
+    const list = [
+      { label: 'make the in-flight guess', done: this.guess != null },
+      { label: `call and reveal ${left.join(', ')}`, done: !left.length },
+      { label: n < CASES.length ? 'write the note to the student'
+        : 'write the note to the student: choose what you will do, fill the blanks, then press Send note', done: this.told },
+    ];
     if (n < CASES.length) {
       this.summary.replaceChildren();
-      const left = CASES.map((_, i) => i).filter(i => !this.answers[i].revealed).map(i => `Card ${i + 1}`);
-      const todo = this.guess == null ? ['make the in-flight guess'] : [];
-      todo.push(`call and reveal ${left.join(', ')}`, 'write the note to the student');
-      this.progress(n, CASES.length + 1, `${todo.join('; ')}.`);
+      this.steps(list);
       return;
     }
     const off = Math.abs(this.guess - FLIGHT_COUNT);
@@ -329,7 +364,7 @@ class RetentionB extends Explorable {
         h('tbody', {}, CASES.map(c => h('tr', {},
           h('th', { scope: 'row' }, c.title), h('td', { class: c.later.length > 1 ? 'yes' : 'no' }, others(c)), h('td', { class: c.flight ? 'yes' : 'no' }, c.flight ? 'yes' : 'no')))))),
       h('p', { class: 'debrief' }, `${guessLine} Look at the last three rows: identical 30 days later. What separates them is who could have chosen to look while it passed through.`));
-    if (!this.told) { this.progress(CASES.length, CASES.length + 1, 'write the note to the student: choose what you will do, fill the blanks, then press Send note.'); return; }
+    if (!this.told) { this.steps(list); return; }
     this.complete(guessLine + ' Retention is about later and access is about now: in these six setups, ZDR empties the provider\'s part of the 30-day column but not the in-flight one, only Sealed and your own laptop also empty the in-flight one (as far as the hardware and attestation hold), any app that keeps history holds a readable copy regardless, and none of them decides whether the essay was yours to send.');
   }
 }

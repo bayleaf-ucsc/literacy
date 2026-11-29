@@ -88,6 +88,13 @@ class UnbundlingA extends Explorable {
     after: 'In both eras, read all three layer notes, slide the bundle fully apart and estimate how many mixes work before the count shows; then build a working 2026 stack with no piece from the lab.',
   };
 
+  // The 2026 model note is where closed models and API resale are taught;
+  // building a stack with nothing from the lab practises the three layers.
+  static knowledge = {
+    needs: { 'unb-three-layers': 'assumed', 'unb-open-weights': 'assumed', 'unb-marketplace': 'assumed', 'unb-api-resale': 'taught-here' },
+    teaches: ['unb-three-layers', 'unb-api-resale'],
+  };
+
   static literacies = {
     read: 'You read how each layer of a 1995 online service and a 2026 chat app came apart.',
     write: 'You compose your own stack, layer by layer, until nothing in it comes from the lab.',
@@ -118,17 +125,19 @@ class UnbundlingA extends Explorable {
   `;
 
   mount(root) {
-    this.era = '1995';
-    this.apart = { 1995: 0, 2026: 0 };
-    this.pick = {
+    // Restored from saved work state; see persist().
+    const st = this.state;
+    this.era = st.era ?? '1995';
+    this.apart = st.apart ?? { 1995: 0, 2026: 0 };
+    this.pick = st.pick ?? {
       1995: { client: 'svc', access: 'svc', content: 'svc' },
       2026: { client: 'lab', access: 'lab', content: 'closed' },
     };
-    this.opened = new Set();     // `${era}:${layer}`
-    this.unbundled = new Set();  // eras pulled fully apart
-    this.freed = false;          // built a working off-bundle 2026 stack
-    this.est = {};               // era -> estimated count of working stacks
-    this.draft = {};             // era -> estimate typed but not yet checked
+    this.opened = new Set(st.opened);       // `${era}:${layer}`
+    this.unbundled = new Set(st.unbundled); // eras pulled fully apart
+    this.freed = !!st.freed;                // built a working off-bundle 2026 stack
+    this.est = st.est ?? {};                // era -> estimated count of working stacks
+    this.draft = st.draft ?? {};            // era -> estimate typed but not yet checked
     this.openNote = null;
 
     this.tabs = h('div', { class: 'eras', role: 'group', 'aria-label': 'Era' },
@@ -148,7 +157,14 @@ class UnbundlingA extends Explorable {
   render() {
     const focusKey = this.root.activeElement?.dataset?.key;
     this.draw();
+    this.persist();
     if (focusKey) this.root.querySelector(`[data-key="${focusKey}"]`)?.focus();
+  }
+
+  persist() {
+    Object.assign(this.state, { era: this.era, apart: this.apart, pick: this.pick, opened: [...this.opened],
+      unbundled: [...this.unbundled], freed: this.freed, est: this.est, draft: this.draft });
+    this.save();
   }
 
   draw() {
@@ -205,15 +221,16 @@ class UnbundlingA extends Explorable {
       this.complete('Once the layers come apart, a common API lets you swap client and provider, and open weights (within their license and your hardware) let others host the model, a different freedom from the open protocols that freed the ISP.');
     } else {
       // Name each remaining step, era by era, so nothing hides behind a count.
-      const left = [];
-      for (const k of Object.keys(ERAS)) {
-        const unread = LAYERS.filter(L => !this.opened.has(`${k}:${L}`)).map(L => ERAS[k].names[L].toLowerCase());
-        if (unread.length) left.push(`read the ${k} note${unread.length > 1 ? 's' : ''} on ${unread.join(', ')}`);
-      }
-      for (const k of Object.keys(ERAS)) if (!this.unbundled.has(k)) left.push(`slide ${k} fully apart`);
-      for (const k of Object.keys(ERAS)) if (this.est[k] == null) left.push(`estimate the working ${k} stacks`);
-      if (!this.freed) left.push('build a working 2026 stack with no piece from the lab');
-      this.progress(done, 11, `${left.join('; ')}.`);
+      const eras = Object.keys(ERAS);
+      this.steps([
+        ...eras.map(k => {
+          const unread = LAYERS.filter(L => !this.opened.has(`${k}:${L}`)).map(L => ERAS[k].names[L].toLowerCase());
+          return { label: `read the ${k} note${unread.length > 1 ? 's' : ''} on ${unread.join(', ')}`, done: !unread.length };
+        }),
+        ...eras.map(k => ({ label: `slide ${k} fully apart`, done: this.unbundled.has(k) })),
+        ...eras.map(k => ({ label: `estimate the working ${k} stacks`, done: this.est[k] != null })),
+        { label: 'build a working 2026 stack with no piece from the lab', done: this.freed },
+      ]);
     }
   }
 
@@ -222,7 +239,7 @@ class UnbundlingA extends Explorable {
     const era = this.era;
     const input = h('input', { type: 'number', min: 0, max: total, step: 1, inputmode: 'numeric', 'data-key': 'est',
       'aria-label': `Estimated working stacks out of ${total}`, value: this.draft[era] ?? '',
-      oninput: e => { this.draft[era] = e.target.value; } });
+      oninput: e => { this.draft[era] = e.target.value; this.persist(); } });
     const commit = () => {
       const n = Math.round(Number(input.value));
       if (input.value === '' || !(n >= 0 && n <= total)) { input.focus(); return; }

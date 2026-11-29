@@ -115,6 +115,14 @@ class PublishingB extends Explorable {
     after: 'Below, you work the front desk: estimate how many visitors read through a language model, send each of the six to the door built for them (peek inside any door first), then answer a letter that arrives after closing by writing a robots.txt rule.',
   };
 
+  // The guess turns on which visitors have a model inside, so agent-def is
+  // re-cued at the guess; the robots.txt syntax is taught by the letter's own copy.
+  static knowledge = {
+    needs: { 'pub-robots': 'assumed', 'pub-llmstxt': 'assumed', 'pub-openapi': 'assumed', 'pub-html-markup': 'assumed',
+      'agent-def': 'cue', 'pub-robots-syntax': 'taught-here' },
+    teaches: ['pub-robots', 'pub-llmstxt', 'pub-openapi', 'pub-robots-syntax'],
+  };
+
   static css = `
     .visitor { border-left: 4px solid var(--lit-teach); }
     .visitor .kind { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--lit-muted); }
@@ -143,13 +151,16 @@ class PublishingB extends Explorable {
   `;
 
   mount(root) {
-    this.i = 0;
-    this.tried = new Set();
-    this.solved = false;
-    this.firstTry = 0;
-    this.log = [];
-    this.guess = null;
-    this.ruleOk = false;
+    // Saved work: the guess, the visitor at the desk, the doors tried for them,
+    // first-try marks for the visitors served, and the robots.txt draft.
+    const s = this.state;
+    this.i = s.i ?? 0;
+    this.tried = new Set(s.tried || []);
+    this.log = (s.firsts || []).map((first, k) => [VISITORS[k], DOORS.find(d => d.id === VISITORS[k].door).file, first]);
+    this.firstTry = this.log.filter(l => l[2]).length;
+    this.solved = this.log.length > this.i;
+    this.guess = s.guess ?? null;
+    this.ruleOk = !!s.ruleOk;
     this.guessBox = h('div', { class: 'card guess', 'aria-live': 'polite' });
     this.writeBox = h('div');
     this.visitorBox = h('div', { class: 'card visitor', 'aria-live': 'polite' });
@@ -170,7 +181,15 @@ class PublishingB extends Explorable {
       h('p', { class: 'muted', style: { margin: '0 0 0.5rem', fontSize: '0.85rem' } }, 'You run the front desk of a fictional makerspace website. Simulated visitors.'),
       this.guessBox, this.visitorBox, this.fb, this.doorBox, this.logBox, this.writeBox);
     this.renderGuess();
+    if (this.solved) this.showRight(false);
     this.render();
+    this.renderWrite(false);
+    this.finish();
+  }
+
+  persist() {
+    Object.assign(this.state, { guess: this.guess, i: this.i, tried: [...this.tried], firsts: this.log.map(l => l[2]) });
+    this.save();
   }
 
   renderGuess() {
@@ -180,8 +199,9 @@ class PublishingB extends Explorable {
         h('div', {}, h('strong', {}, 'Before the desk opens: '), 'today\'s six visitors sent ahead who they are.'),
         list,
         h('div', { style: { marginTop: '0.3rem' } }, 'How many of them will read your site through a language model?'),
+        this.cue('agent-def'),
         h('div', { class: 'row', role: 'group', 'aria-label': 'Your guess', style: { marginTop: '0.4rem' } },
-          [0, 1, 2, 3, 4, 5, 6].map(n => h('button', { type: 'button', onclick: () => { this.guess = n; this.renderGuess(); this.render(); } }, String(n)))));
+          [0, 1, 2, 3, 4, 5, 6].map(n => h('button', { type: 'button', onclick: () => { this.guess = n; this.persist(); this.renderGuess(); this.render(); } }, String(n)))));
       return;
     }
     const done = this.i >= VISITORS.length, off = Math.abs(this.guess - MODEL_VISITORS);
@@ -191,16 +211,21 @@ class PublishingB extends Explorable {
         : h('span', { class: 'muted' }, 'Checked when the desk closes.')));
   }
 
-  renderWrite() {
+  renderWrite(focus = true) {
     if (this.i < VISITORS.length || this.writeBox.firstChild) return;
-    const ta = h('textarea', { 'aria-label': 'Your robots.txt lines', spellcheck: 'false' });
-    ta.value = 'User-agent: ';
+    const ta = h('textarea', { 'aria-label': 'Your robots.txt lines', spellcheck: 'false',
+      oninput: () => { this.state.rule = ta.value; this.save(); } });
+    ta.value = this.state.rule ?? 'User-agent: ';
     const msg = h('div', { 'aria-live': 'polite', style: { marginTop: '0.4rem' } });
+    const accept = () => {
+      ta.readOnly = true; btn.disabled = true;
+      msg.replaceChildren(h('span', { class: 'right' }, 'Added to robots.txt. '), 'A well-behaved archive will now skip /members/. It is still a request: nothing stops a crawler that ignores it.');
+    };
     const btn = h('button', { type: 'button', class: 'primary', onclick: () => {
       const err = checkRule(ta.value);
       if (err) { msg.replaceChildren(h('span', { class: 'wrong' }, 'Not yet. '), err); return; }
-      this.ruleOk = true; ta.readOnly = true; btn.disabled = true;
-      msg.replaceChildren(h('span', { class: 'right' }, 'Added to robots.txt. '), 'A well-behaved archive will now skip /members/. It is still a request: nothing stops a crawler that ignores it.');
+      this.ruleOk = true; this.state.ruleOk = true; this.state.rule = ta.value; this.save();
+      accept();
       this.finish();
     } }, 'Add to robots.txt');
     this.writeBox.replaceChildren(h('div', { class: 'card fb' },
@@ -208,8 +233,9 @@ class PublishingB extends Explorable {
       h('div', { class: 'muted', style: { fontSize: '0.85rem', marginTop: '0.3rem' } }, 'A group is two lines, as in the robots.txt sample above: a User-agent line naming the bot, then a Disallow line under it with the path to keep out. For example:'),
       h('pre', { class: 'mono', style: { margin: '0.3rem 0 0', fontSize: '0.8rem' } }, 'User-agent: ExampleTrainingBot\nDisallow: /'),
       ta, h('div', { class: 'row', style: { marginTop: '0.4rem' } }, btn), msg));
+    if (this.ruleOk) accept();
     // "Desk closed" reads like an ending; this last step is not optional.
-    ta.focus();
+    else if (focus) ta.focus();
   }
 
   finish() {
@@ -227,21 +253,28 @@ class PublishingB extends Explorable {
       this.solved = true;
       if (this.tried.size === 1) this.firstTry++;
       this.log.push([v, door.file, this.tried.size === 1]);
-      this.fb.replaceChildren(h('div', { class: 'card' }, h('span', { class: 'right' }, `${door.file}. `), v.right,
-        h('div', { class: 'row', style: { marginTop: '0.5rem' } },
-          h('button', { type: 'button', class: 'primary', onclick: () => this.next() },
-            this.i === VISITORS.length - 1 ? 'Close the desk' : 'Next visitor'))));
-      this.fb.querySelector('button.primary').focus();
+      this.showRight(true);
     } else {
       this.fb.replaceChildren(h('div', { class: 'card' }, h('span', { class: 'wrong' }, `Not ${door.file}. `), v.wrong[id], ' Try another door.'));
     }
+    this.persist();
     this.render();
+  }
+
+  showRight(focus) {
+    const v = VISITORS[this.i], door = DOORS.find(d => d.id === v.door);
+    this.fb.replaceChildren(h('div', { class: 'card' }, h('span', { class: 'right' }, `${door.file}. `), v.right,
+      h('div', { class: 'row', style: { marginTop: '0.5rem' } },
+        h('button', { type: 'button', class: 'primary', onclick: () => this.next() },
+          this.i === VISITORS.length - 1 ? 'Close the desk' : 'Next visitor'))));
+    if (focus) this.fb.querySelector('button.primary').focus();
   }
 
   next() {
     this.i++;
     this.tried = new Set();
     this.solved = false;
+    this.persist();
     this.fb.replaceChildren();
     this.renderGuess();
     this.render();
@@ -273,14 +306,14 @@ class PublishingB extends Explorable {
   // Named items left; a visitor counts as served the moment the right door opens.
   status() {
     if (this.ruleOk && this.guess != null && this.i >= VISITORS.length) return;
-    const served = this.log.length, left = [];
-    if (this.guess == null) left.push('guess how many visitors read through a language model');
-    const rest = VISITORS.slice(served).map(v => v.kind);
-    if (rest.length) left.push(rest.length === 1 ? `send the last visitor to their door (${rest[0]})` : `send the remaining visitors to their doors (${rest.join(', ')})`);
-    else if (this.i < VISITORS.length) left.push('close the desk');
-    left.push(`write the robots.txt lines for ${ARCHIVE_BOT}, whose letter arrives after closing`);
-    const done = (this.guess == null ? 0 : 1) + served + (this.ruleOk ? 1 : 0);
-    this.progress(done, VISITORS.length + 2, left.join('; '));
+    const rest = VISITORS.slice(this.log.length).map(v => v.kind);
+    this.steps([
+      { label: 'guess how many visitors read through a language model', done: this.guess != null },
+      { label: rest.length > 1 ? `send the remaining visitors to their doors (${rest.join(', ')})`
+          : rest.length ? `send the last visitor to their door (${rest[0]})` : 'close the desk',
+        done: this.i >= VISITORS.length },
+      { label: `write the robots.txt lines for ${ARCHIVE_BOT}, whose letter arrives after closing`, done: this.ruleOk },
+    ]);
   }
 }
 

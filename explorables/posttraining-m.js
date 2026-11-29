@@ -88,6 +88,20 @@ class PosttrainingM extends Explorable {
     after: 'In the lab, see the base model with no scaffold, tick example turns, add the stop sequence, and open four different kinds of tell, one of them copied from your scaffold. Then estimate your score and call six fresh snippets.',
   };
 
+  // The stop sequence is taught by its own control and the cut it makes; the
+  // chat template is shown beside the chat model but never practised.
+  static knowledge = {
+    needs: {
+      'post-phases': 'assumed',
+      'post-base-continues': 'assumed',
+      'post-fewshot': 'assumed',
+      'post-quirks': 'assumed',
+      'dist-prompt-context': 'assumed',
+      'post-stop-sequence': 'taught-here',
+    },
+    teaches: ['post-base-continues', 'post-fewshot', 'post-stop-sequence', 'post-quirks'],
+  };
+
   static literacies = {
     read: 'Read a base and a chat reply side by side, then six fresh snippets, for who is speaking and whether it stops.',
     write: "Write the base model's few-shot scaffold by choosing which example turns go in its context, and see it copy their voice.",
@@ -138,13 +152,15 @@ class PosttrainingM extends Explorable {
   `;
 
   mount(root) {
-    this.req = 0; this.chosen = new Set(); this.stop = false;
-    this.got = {}; this.tellsSeen = new Set();
-    this.estimate = null; this.testStarted = false; this.i = 0; this.score = 0; this.answered = false; this.results = [];
+    // Restore the reader's work; picks holds one call per snippet answered so far.
+    const s = this.state;
+    this.req = s.req ?? 0; this.chosen = new Set(s.chosen || []); this.stop = !!s.stop;
+    this.got = { ...s.got }; this.tellsSeen = new Set(s.tells || []);
+    this.estimate = s.estimate ?? null; this.testStarted = !!s.testStarted; this.i = s.i ?? 0; this.picks = s.picks || [];
 
     this.reqBtns = REQUESTS.map((r, i) => h('button', { type: 'button', onclick: () => { this.req = i; this.render(); } }, r.label));
-    this.exBoxes = EXAMPLES.map(ex => h('input', { type: 'checkbox', onchange: e => { e.target.checked ? this.chosen.add(ex.id) : this.chosen.delete(ex.id); this.render(); } }));
-    this.stopBox = h('input', { type: 'checkbox', onchange: () => { this.stop = this.stopBox.checked; this.render(); } });
+    this.exBoxes = EXAMPLES.map(ex => h('input', { type: 'checkbox', checked: this.chosen.has(ex.id), onchange: e => { e.target.checked ? this.chosen.add(ex.id) : this.chosen.delete(ex.id); this.render(); } }));
+    this.stopBox = h('input', { type: 'checkbox', checked: this.stop, onchange: () => { this.stop = this.stopBox.checked; this.render(); } });
     this.baseCtx = h('pre', { class: 'ctx' }); this.baseOut = h('pre', { class: 'outp' });
     this.chatCtx = h('pre', { class: 'ctx' }); this.chatOut = h('pre', { class: 'outp' });
     this.note = h('div', { class: 'card note', 'aria-live': 'polite' }, h('span', { class: 'muted' }, 'Click or tab to any highlighted passage to see what gives it away.'));
@@ -173,6 +189,21 @@ class PosttrainingM extends Explorable {
     );
     this.render();
     this.renderTest();
+  }
+
+  // Test results are recomputed from the picks: a fair call matches the label;
+  // where the evidence is thin, any reasoned call is fair.
+  get results() { return this.picks.map((k, j) => k === CARDS[j].kind || !!CARDS[j].thin); }
+  get score() { return this.results.filter(Boolean).length; }
+  get answered() { return this.picks.length > this.i; }
+  get picked() { return this.picks[this.i]; }
+
+  persist() {
+    Object.assign(this.state, {
+      req: this.req, chosen: [...this.chosen], stop: this.stop, got: this.got, tells: [...this.tellsSeen],
+      estimate: this.estimate, testStarted: this.testStarted, i: this.i, picks: this.picks,
+    });
+    this.save();
   }
 
   // ---- Lab ----
@@ -260,16 +291,21 @@ class PosttrainingM extends Explorable {
       this._lastDone = done;
       if (done === GOALS.length) this.renderTest();
     }
+    this.persist();
     this.status();
   }
 
   // The status line names what is left, never just a count.
   status() {
+    if (this.i >= CARDS.length) return;
     const lab = GOALS.filter(([k]) => this.got[k]).length;
     let note;
     if (lab < GOALS.length) {
-      const left = GOALS.filter(([k]) => !this.got[k]).map(([k, , s]) => k === 'tells' ? `${s} ${this.kindsFound()}` : s);
-      note = `${left.join('; ')}; then the test.`;
+      this.steps([
+        ...GOALS.map(([k, , s]) => ({ label: k === 'tells' ? `${s} ${this.kindsFound()}` : s, done: !!this.got[k] })),
+        { label: 'then take the test', done: false },
+      ]);
+      return;
     } else if (!this.testStarted) {
       note = this.estimate == null ? 'pick an estimate of your score, then press Start the test.' : `press Start the test (you estimated ${this.estimate}).`;
     } else if (!this.answered) {
@@ -323,23 +359,18 @@ class PosttrainingM extends Explorable {
       }
     }
     this.test.replaceChildren(...kids);
-    if (this.i < CARDS.length) this.status();
+    this.persist();
+    this.status();
   }
 
   answer(kind) {
-    const card = CARDS[this.i];
-    // A fair call matches the label; where the evidence is thin, any reasoned call is fair.
-    const right = kind === card.kind || !!card.thin;
-    if (right) this.score++;
-    this.results.push(right);
-    this.picked = kind;
-    this.answered = true;
+    this.picks.push(kind);
     this.renderTest();
     this.test.querySelector('button.primary')?.focus();
   }
 
   next() {
-    this.i++; this.answered = false;
+    this.i++;
     this.renderTest();
     (this.test.querySelector('.choices button') || this.test.querySelector('button'))?.focus();
   }
@@ -361,7 +392,7 @@ class PosttrainingM extends Explorable {
         h('div', {}, h('strong', {}, 'Base model tells'), h('ul', {}, group('base').map(t => h('li', {}, t)))),
         h('div', {}, h('strong', {}, 'Post-training tells'), h('ul', {}, group('post').map(t => h('li', {}, t))))),
       h('div', { class: 'row', style: 'margin-top:0.75rem' },
-        h('button', { type: 'button', onclick: () => { this.i = 0; this.score = 0; this.results = []; this.answered = false; this.testStarted = false; this.estimate = null; this.renderTest(); this.test.querySelector('.est button')?.focus(); } }, 'Estimate and try again')),
+        h('button', { type: 'button', onclick: () => { this.i = 0; this.picks = []; this.testStarted = false; this.estimate = null; this.renderTest(); this.test.querySelector('.est button')?.focus(); } }, 'Estimate and try again')),
     ];
   }
 }

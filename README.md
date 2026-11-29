@@ -47,6 +47,8 @@ nothing becomes an agent instruction without that opt-in. Everything lives in
 - `css/site.css`: layout and light-DOM component styles.
 - `js/core.js`: the course shell and thread elements; progress in `localStorage`.
 - `js/kit.js`: the explorable contract (`Explorable` base class, `h()`, `fmt`).
+- `js/kcs.js`: the knowledge components exercises may need or teach, each with a
+  one-line gloss that doubles as its re-cue.
 - `explorables/<scene>-<spin>.js`: one design spin per file, lazily imported.
 - `SPINS.md`: the explorable contract and per-scene design briefs.
 - `llms.txt`: the agent-facing front door. Agents support their human rather than doing
@@ -85,6 +87,17 @@ values (`null`, `[object …]`), and declares all three literacies.
 PLAYWRIGHT=... node scripts/a11y.mjs [scene ...]   # OUT=dir also saves each scene's aria tree
 PLAYWRIGHT=... node scripts/path.mjs               # Continue from the first scene to the last
 ```
+
+```bash
+PLAYWRIGHT=... node scripts/kt.mjs                 # knowledge-tracing lint, in essay order
+PLAYWRIGHT=... node scripts/kt.mjs --seeds home    # what a reader arriving at home knows
+```
+
+`kt.mjs` reads each explorable's `static knowledge` and the `kc=` attributes on teach
+prose, then walks the essay in order (see SPINS.md). It fails a need nothing has taught
+yet and warns when one has probably been forgotten; `--seeds` prints the known / shaky /
+unknown / forgotten state that playtesters are seeded with. `?kt` in the URL shows
+each explorable's declaration in place.
 
 `a11y.mjs` works each scene's gates by keyboard alone (Tab, Enter), then tabs through
 the scene and reports focus stops with no name or no visible ring, and pointer-only

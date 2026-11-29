@@ -32,10 +32,6 @@ function draw(model, topJ, temp) {
   return w.length - 1;
 }
 
-// "contexts 3–4", "context 4", or nothing once the last is reached.
-const later = from => from > ROUNDS.length ? null
-  : from === ROUNDS.length ? `context ${from}` : `contexts ${from}–${ROUNDS.length}`;
-
 class DistributionsB extends Explorable {
   static prediction = {
     question: 'Below you play against a toy model, built so its numbers follow what each context leaves open. For "My favorite color is", how much probability does it put on its single most likely next word?',
@@ -46,6 +42,15 @@ class DistributionsB extends Explorable {
         feedback: 'Nothing in the context picks a color, so the toy model spreads its probability out. Its numbers are illustrative, not measured from a real model. A chat reply can sound just as sure either way, because it shows one pick, not the spread.' },
     ],
     after: 'Be the model for four contexts: write the word you would put next, spread your weight across the candidates, lock it in and compare. Once, after a lock-in, also draw a simulated sample at low and at high temperature.',
+  };
+
+  static knowledge = {
+    needs: {
+      'dist-def': 'assumed', 'dist-sampler': 'assumed', 'dist-temperature': 'assumed',
+      'dist-decision-model': 'assumed', 'tok-def': 'assumed', 'tok-dot-glyph': 'assumed',
+      'dist-normalize': 'taught-here',
+    },
+    teaches: ['dist-def', 'dist-normalize', 'dist-temperature', 'dist-decision-model'],
   };
 
   static literacies = {
@@ -76,24 +81,52 @@ class DistributionsB extends Explorable {
     .label { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--lit-muted); margin-bottom: 0.25rem; }
   `;
 
+  // Work state: i (current context), locked ([{ word, w }] per finished
+  // context), draft ({ word, w, touched } for the current one), sampled.
   mount(root) {
-    this.i = 0;
-    this.results = [];
-    this.sampled = { low: false, high: false };
+    const s = this.state;
+    s.i ??= 0; s.locked ??= []; s.sampled ??= { low: false, high: false };
     this.box = h('div', { class: 'stack' });
     root.append(this.box);
     this.renderRound();
   }
 
+  // Comparison figures, recomputed from what the reader locked in.
+  get results() {
+    return this.state.locked.map(({ w }, j) => {
+      const r = ROUNDS[j], model = r.cands.map(c => c[1]);
+      const z = w.reduce((a, b) => a + b, 0) || 1;
+      const mine = w.map(x => x / z);
+      const topJ = model.indexOf(Math.max(...model.slice(0, -1)));
+      return { r, mine, model, topJ, top: r.cands[topJ][0], topP: model[topJ],
+        overlap: mine.reduce((sum, p, k) => sum + Math.min(p, model[k]), 0) };
+    });
+  }
+
+  // What is left, in order: the current context in full, later ones by number.
+  report() {
+    const s = this.state, n = s.locked.length;
+    const ctx = j => ({ done: j < n, label: j !== n ? `context ${j + 1}`
+      : `${s.i < n ? 'press Next context, then ' : ''}write your next word for context ${j + 1}, spread your weight and lock it in` });
+    this.steps([ctx(0),
+      { label: 'draw a sample at low temperature', done: s.sampled.low },
+      { label: 'draw one at high temperature', done: s.sampled.high },
+      ...ROUNDS.slice(1).map((_, j) => ctx(j + 1))]);
+  }
+
   renderRound() {
-    const r = ROUNDS[this.i];
+    const s = this.state;
+    const r = ROUNDS[s.i];
+    const saved = s.locked[s.i] || (s.draft?.i === s.i ? s.draft : null);
     this.next = null;
-    const w = r.cands.map(() => 20);
-    let touched = false;
+    const w = saved ? [...saved.w] : r.cands.map(() => 20);
+    let touched = saved ? saved.touched ?? true : false;
+    const keep = () => { s.draft = { i: s.i, word: word.value, w: [...w], touched }; this.save(); };
     const outs = r.cands.map(() => h('output', { class: 'num' }));
     const lock = h('button', { type: 'button', class: 'primary', disabled: true }, 'Lock in my distribution');
     const hint = h('span', { class: 'muted', style: { fontSize: '0.85rem' } }, 'Move at least one slider.');
-    const word = h('input', { type: 'text', maxlength: 24, autocomplete: 'off', 'aria-label': 'The next word you would write', oninput: () => refresh() });
+    const word = h('input', { type: 'text', maxlength: 24, autocomplete: 'off', 'aria-label': 'The next word you would write', oninput: () => { refresh(); keep(); } });
+    word.value = saved?.word || '';
     const norm = () => { const z = w.reduce((a, b) => a + b, 0) || 1; return w.map(x => x / z); };
     const refresh = () => {
       norm().forEach((p, j) => { outs[j].textContent = pct(p); sliders[j].setAttribute('aria-valuetext', `weight ${w[j]}, ${pct(p)} after scaling`); });
@@ -101,21 +134,27 @@ class DistributionsB extends Explorable {
       lock.disabled = !ok;
       hint.textContent = ok ? 'Your weights are scaled to add up to 100%.' : !word.value.trim() ? 'Write your next word, and move at least one slider.' : 'Move at least one slider.';
     };
-    const sliders = r.cands.map(([t], j) => h('input', { type: 'range', min: 0, max: 100, step: 1, value: 20,
-      'aria-label': `Weight for ${t.trim()}`, oninput: e => { w[j] = +e.target.value; touched = true; refresh(); } }));
+    const sliders = r.cands.map(([t], j) => h('input', { type: 'range', min: 0, max: 100, step: 1, value: w[j],
+      'aria-label': `Weight for ${t.trim()}`, oninput: e => { w[j] = +e.target.value; touched = true; refresh(); keep(); } }));
     const alloc = h('div', { class: 'alloc' }, r.cands.flatMap(([t], j) => [h('span', { class: 't' }, show(t)), sliders[j], outs[j]]));
     const reveal = h('div', { 'aria-live': 'polite' });
-    lock.addEventListener('click', () => {
-      sliders.forEach(s => { s.disabled = true; });
+    const freeze = () => {
+      sliders.forEach(x => { x.disabled = true; });
       word.disabled = true;
       lock.disabled = true; lock.textContent = 'Locked in';
-      this.reveal(reveal, r, norm(), word.value.trim());
+    };
+    lock.addEventListener('click', () => {
+      s.locked[s.i] = { word: word.value.trim(), w: [...w] };
+      delete s.draft;
+      this.save();
+      freeze();
+      this.reveal(reveal);
     });
     refresh();
     this.box.replaceChildren(
       this.stepper(),
       h('div', { class: 'card' },
-        h('div', { class: 'label' }, `Context ${this.i + 1} of ${ROUNDS.length}`,
+        h('div', { class: 'label' }, `Context ${s.i + 1} of ${ROUNDS.length}`,
           r.decision ? ': a decision' : r.predicted ? ': the one you predicted' : ''),
         r.decision ? h('p', { class: 'muted', style: { margin: '0 0 0.5rem', fontSize: '0.85rem' } },
           'Read this one as a decision model would (see the decision-models aside above): only the scores for a fixed set of labels matter.') : null,
@@ -123,25 +162,22 @@ class DistributionsB extends Explorable {
         h('label', { class: 'row mine', style: { marginBottom: '0.75rem' } }, h('span', {}, 'You write next:'), word),
         h('div', { class: 'label' }, 'You are the model: how likely is each next token?'),
         h('p', { class: 'muted', style: { margin: '0 0 0.5rem', fontSize: '0.85rem' } },
-          'Sliders are relative: lower the others to make one dominate. "anything else" lumps together every other token in the vocabulary.'),
+          'Sliders set relative weights, not percentages: each share beside a slider is its weight scaled so all the shares add up to 100%. Lower the others to make one dominate. "anything else" lumps together every other token in the vocabulary.'),
         alloc,
         h('div', { class: 'row', style: { marginTop: '0.75rem' } }, lock, hint)),
       reveal);
-    this.progress(this.results.length, ROUNDS.length,
-      [`write your next word for context ${this.i + 1}, spread your weight and lock it in`, later(this.i + 2)].filter(Boolean).join('; then '));
+    if (s.locked[s.i]) { freeze(); this.reveal(reveal); } else this.report();
   }
 
-  reveal(host, r, mine, word) {
-    const model = r.cands.map(c => c[1]);
+  reveal(host) {
+    const s = this.state;
+    const { r, mine, model, topJ, top, overlap } = this.results[s.i];
+    const word = s.locked[s.i].word;
     const wj = r.cands.slice(0, -1).findIndex(([t]) => t.trim().toLowerCase() === word.toLowerCase().replace(/[.,!?"]+$/, ''));
     const yours = wj >= 0
       ? `You wrote "${word}": the toy model gives it ${pct(model[wj])}.`
       : `You wrote "${word}": in this toy model it is folded into "anything else" (${pct(model.at(-1))} together).`;
-    const overlap = mine.reduce((s, p, j) => s + Math.min(p, model[j]), 0);
-    const topJ = model.indexOf(Math.max(...model.slice(0, -1)));
-    const top = r.cands[topJ][0];
-    this.results.push({ r, overlap, top, topP: model[topJ] });
-    const last = this.results.length === ROUNDS.length;
+    const last = s.locked.length === ROUNDS.length;
     host.replaceChildren(h('div', { class: 'stack' },
       h('div', { class: 'card' },
         h('div', { class: 'label' }, 'You vs. the toy model ',
@@ -166,7 +202,7 @@ class DistributionsB extends Explorable {
              ` The other ${pct(1 - r.cands[topJ][1])} of the next-token distribution never reaches you.`,
              model.at(-1) > model[topJ] ? ` "anything else" (${pct(model.at(-1))}) adds up to more than "${top.trim()}", but it is thousands of different tokens lumped together, and none of them alone comes close.` : null]),
       r.decision ? null : this.sampler(r, model, topJ),
-      last ? this.summary() : h('div', {}, this.next = h('button', { type: 'button', class: 'primary', onclick: () => { this.i++; this.renderRound(); } }, 'Next context')),
+      last ? this.summary() : h('div', {}, this.next = h('button', { type: 'button', class: 'primary', onclick: () => { s.i++; this.save(); this.renderRound(); } }, 'Next context')),
     ));
     if (last) {
       this.complete('Some contexts are nearly settled and some are wide open, but a chat reply sounds equally sure in both. Each word of a reply is one draw (or, at low temperature, the top pick) from a spread like these, and the reply hides the spread. Next-token scores are not calibrated confidence in a whole answer, but they are evidence the interface usually leaves out.');
@@ -183,7 +219,8 @@ class DistributionsB extends Explorable {
       const j = draw(model, topJ, temp);
       draws[temp].push(j === model.length - 1 ? '(some other token)' : r.cands[j][0].trim());
       outs[temp].textContent = draws[temp].slice(-6).join(', ');
-      this.sampled[temp] = true;
+      this.state.sampled[temp] = true;
+      this.save();
       this.afterLock();
     };
     return h('div', { class: 'card' },
@@ -195,9 +232,9 @@ class DistributionsB extends Explorable {
   }
 
   afterLock() {
-    const todo = [!this.sampled.low && 'draw a sample at low temperature', !this.sampled.high && 'draw one at high temperature'].filter(Boolean);
-    if (this.next) this.next.disabled = todo.length > 0;
-    this.progress(this.results.length, ROUNDS.length, [...todo, 'press Next context', later(this.i + 2)].filter(Boolean).join('; '));
+    const { low, high } = this.state.sampled;
+    if (this.next) this.next.disabled = !(low && high);
+    this.report();
   }
 
   summary() {
@@ -211,11 +248,11 @@ class DistributionsB extends Explorable {
           h('td', { class: 'num' }, pct(x.topP)),
           h('td', { class: 'num' }, pct(x.overlap))))))),
       h('div', { class: 'row', style: { marginTop: '0.6rem' } },
-        h('button', { type: 'button', onclick: () => { this.i = 0; this.results = []; this.renderRound(); } }, 'Play again')));
+        h('button', { type: 'button', onclick: () => { Object.assign(this.state, { i: 0, locked: [] }); this.save(); this.renderRound(); } }, 'Play again')));
   }
 
   stepper() {
-    return h('div', { class: 'steps', 'aria-hidden': 'true' }, ROUNDS.map((_, j) => h('span', { 'data-on': j <= this.i ? '' : false })));
+    return h('div', { class: 'steps', 'aria-hidden': 'true' }, ROUNDS.map((_, j) => h('span', { 'data-on': j <= this.state.i ? '' : false })));
   }
 }
 
