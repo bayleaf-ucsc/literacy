@@ -223,8 +223,19 @@ lit-explore, lit-predict { display: block; margin: 2rem 0; }
 .lit-feedback strong[data-right="true"] { color: var(--lit-good); }
 .lit-feedback strong[data-right="false"] { color: var(--lit-bad); }
 .lit-stage { margin-top: 1rem; }
-.lit-status { margin-top: 0.75rem; font-size: 0.85rem; color: var(--lit-muted); }
-.lit-status[data-done] { color: var(--lit-work); font-weight: 600; }
+.lit-task { margin: 0.6rem 0 0; padding: 0.5rem 0.8rem; border-left: 3px solid var(--lit-work); }
+/* The status line is the exercise's "what is left": it stays in view while you
+   scroll through a tall explorable, and says so in words. */
+.lit-status {
+  position: sticky; bottom: 0; z-index: 1; margin-top: 0.75rem;
+  padding: 0.45rem 0.8rem; border-left: 3px solid var(--lit-work);
+  background: var(--lit-surface); box-shadow: 0 -1px 0 var(--lit-border);
+  font-size: 0.9rem; color: var(--lit-fg);
+}
+.lit-status:empty { display: none; }
+.lit-status::before { content: "Left to do: "; font-weight: 600; }
+.lit-status[data-done] { position: static; color: var(--lit-work); font-weight: 600; }
+.lit-status[data-done]::before { content: "Done: "; }
 .lit-placeholder { padding: 1.5rem; text-align: center; color: var(--lit-muted); border: 1px dashed var(--lit-border); border-radius: var(--lit-radius); }
 
 /* ---- Meta (disciplines, reading, asides) ------------------------------- */

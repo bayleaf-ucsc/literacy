@@ -48,6 +48,10 @@ function renderPrediction(host, prediction, key, onAnswered) {
   const q = el('p', { class: 'lit-q' }, prediction.question);
   const opts = el('div', { class: 'lit-options', role: 'group', 'aria-label': 'Your prediction' });
   const fb = el('div', { class: 'lit-feedback', tabindex: '-1', hidden: true });
+  // The task outlives the feedback: it is what to do next, not a verdict on the guess.
+  const task = prediction.after
+    ? el('p', { class: 'lit-task', hidden: true }, el('strong', {}, 'Your task: '), prediction.after)
+    : null;
   let answered = false;
   const answer = (i, silent) => {
     const o = prediction.options[i];
@@ -59,15 +63,15 @@ function renderPrediction(host, prediction, key, onAnswered) {
     fb.replaceChildren(
       el('strong', { 'data-right': String(!!o.correct) }, o.correct ? 'Good prediction. ' : 'Not quite. '),
       o.feedback || '',
-      prediction.after ? el('p', { style: 'margin:.5rem 0 0' }, prediction.after) : null,
     );
+    if (task) task.hidden = false;
     if (!silent) progress.set(key, { pick: i, correct: !!o.correct });
     // Unlock once: revisiting a prediction must not remount the exercise.
     if (!answered) { answered = true; onAnswered?.(i, !!o.correct); }
     if (!silent) fb.focus();
   };
   prediction.options.forEach((o, i) => opts.append(el('button', { type: 'button', 'aria-pressed': 'false', onclick: () => answer(i) }, o.label)));
-  box.append(q, opts, fb);
+  box.append(...[q, opts, fb, task].filter(Boolean));
   host.append(box);
   if (saved && Number.isInteger(saved.pick) && prediction.options[saved.pick]) answer(saved.pick, true);
 }
@@ -146,6 +150,9 @@ class LitExplore extends HTMLElement {
     // A scene may sequence several explorables; each keeps its own progress.
     const idx = scene ? [...scene.querySelectorAll('lit-explore')].indexOf(this) : 0;
     this.key = `${scene?.id}:explore${idx > 0 ? `:${idx}` : ''}`;
+    // Sequenced explorables open in order: a later prediction often builds on
+    // (or would give away) the earlier exercise.
+    this.prev = idx > 0 ? scene.querySelectorAll('lit-explore')[idx - 1] : null;
     const url = new URL(location.href);
     const wanted = url.searchParams.get(`spin-${scene?.id}`) || progress.get(`${this.key}:spin`);
     this.current = this.spins.find(s => s.endsWith(`-${wanted}`)) || this.spins[0];
@@ -171,6 +178,11 @@ class LitExplore extends HTMLElement {
     const status = el('div', { class: 'lit-status', 'aria-live': 'polite' });
     const stage = el('div', { class: 'lit-stage' });
     this.card.replaceChildren(el('div', { class: 'label' }, el('span', {}, 'Work it'), spinPicker));
+    if (this.prev && !this.prev.done && !this.done) {
+      this.card.append(el('p', { class: 'lit-placeholder' }, 'Opens when you finish the exercise above.'));
+      this.prev.addEventListener('lit-worked', () => this.render(), { once: true });
+      return;
+    }
 
     const file = new URL(`../explorables/${tag.replace(/^x-/, '')}.js`, import.meta.url).href;
     try { await import(file); } catch (e) {

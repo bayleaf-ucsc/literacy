@@ -28,6 +28,9 @@ Every scene braids three threads, each a custom element. Readers cannot switch a
   self-certified "I've read it"; the Work thread stays hidden until then.
 - **Work**: every prediction answered and every explorable completed. Predictions stay
   changeable after answering; trying another answer does not reset the explorable.
+  Once answered, the prediction's `after` shows as a persistent "Your task:" line, and
+  the explorable's progress notes show in a sticky "Left to do:" bar. A scene's later
+  explorables open only when the earlier ones are complete.
 - **Argue**: `<lit-stance stem="...">` asks the reader to finish a first-person sentence,
   from options or in their own words. Any answer is fine; answering is what counts.
   `<lit-dissent>` precedes it with the strongest counterargument.

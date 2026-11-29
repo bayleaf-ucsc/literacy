@@ -29,6 +29,12 @@ cards, a role to play. Each brief below is a starting point; push the design fur
   they have genuinely worked it (several meaningful interactions, all tooltips read, a
   target reached), never on first click. `note` is a one-sentence debrief of what they
   should now see.
+- `prediction.after` is the reader's task: it must state the whole goal, including every
+  condition `complete()` waits on. Progress notes render after "Left to do: ", so they
+  name the remaining items (never a bare count), update the moment a step succeeds, and
+  never go stale when a new step appears. If the copy and the completion code disagree,
+  readers get stuck: that gap was the most common finding of the knowledge-tracing
+  playtest (2026-11-28).
 - Static only: no network requests, no external libraries, no build step. Canned data is
   fine and expected (mark simulated content as simulated in the UI).
 - Style with the `--lit-*` tokens only (they inherit into the shadow root). Fluid width up
@@ -62,8 +68,9 @@ don't. And don't name a property after an `HTMLElement` one (`this.lang`, `this.
 ## Scenes that sequence spins
 
 Where both spins were kept, a scene runs them in order as separate `<lit-explore>`
-elements (see `index.html`). The second should not re-teach what the first just did;
-its prediction can build on it.
+elements (see `index.html`). The second opens only once the first is complete, so its
+prediction can build on the first (and can't spoil it). It should not re-teach what
+the first just did.
 
 ## Briefs
 

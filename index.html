@@ -221,9 +221,9 @@
     <p>The <em>prompt</em> and the <em>context</em> mean nearly the same thing: the text that shapes what gets sampled next.</p>
   </lit-teach>
 
-  <lit-explore spins="x-distributions-b"></lit-explore>
-
   <lit-aside title="decision models">Sometimes you don't want generated text at all, just the scores. <em>Decision models</em> read a context and return probabilities for a fixed set of answers ("yes or no?", "which of these three labels?") without sampling any prose. They show that the distribution is worth having even if you never sample from it.</lit-aside>
+
+  <lit-explore spins="x-distributions-b"></lit-explore>
 
   <lit-argue>
     <p>Chat products show you one answer in a confident voice and quietly toss every other reading the model considered. That's not the model being certain. That's an interface deciding you can't handle ambiguity, and honestly, I find that a little insulting.</p>
@@ -249,9 +249,9 @@
   dek="Parameters, bytes, and the books a model has read.">
   <lit-teach>
     <p>Language models are trained to predict tokens from context. You can build a tiny one by scanning a big text and counting how often each token follows each other token. With a vocabulary of 100 tokens, that model has 100 × 100 = 10,000 numbers, called <lit-term def="The numbers a model learned during training. Its size is usually quoted as how many it has.">parameters</lit-term>, no matter how much text you trained it on.</p>
-    <p>Today's LLMs have billions to trillions of parameters. At roughly one byte per parameter, that's gigabytes to terabytes. Many models fit on a laptop or even a phone; whether those devices can run them <em>quickly</em> is a separate question.</p>
+    <p>Today's LLMs have billions to trillions of parameters. At roughly one byte per parameter, that's gigabytes to terabytes. (A byte is 8 bits. Models are often stored at 4 bits per parameter, half a byte, and need some extra memory as working room while they run.) Many models fit on a laptop or even a phone; whether those devices can run them <em>quickly</em> is a separate question.</p>
     <h2>A rule of thumb</h2>
-    <p>One rule of thumb in model design says to train on about 20 tokens for every parameter. Many modern models are trained on far more than that. If a textbook page holds about 1,000 words, you can estimate how many pages of text are encoded in a model of a given size.</p>
+    <p>One rule of thumb in model design says to train on about 20 tokens for every parameter. Many modern models are trained on far more than that. A token is about three quarters of a word. If a textbook page holds about 1,000 words, you can estimate how many pages of text are encoded in a model of a given size.</p>
   </lit-teach>
 
   <lit-explore spins="x-parameters-m"></lit-explore>
@@ -319,7 +319,8 @@
   dek="Reasoning and tool calls turn a chatbot into an agent.">
   <lit-teach>
     <p>To make chatbots more useful, they're trained to write blocks of text between special marker tokens before giving a final answer. In effect, the model talks to itself before it talks to you, which lets it work through arithmetic or other step-by-step problems. This is called <em>reasoning</em>.</p>
-    <p>In the same way, a chatbot can be trained to write a <em>tool call</em>: a description of an action, between its own markers. When the sampler sees a finished tool call, it carries it out (searching the web, reading a file), puts the result into the context, and lets generation continue.</p>
+    <p>In the same way, a chatbot can be trained to write a <em>tool call</em>: a description of an action, between its own markers. The model can't act on its own. When the software running it (in Act III we'll call it the harness) sees a finished tool call, that software carries it out (searching the web, reading a file), puts the result into the context, and lets generation continue.</p>
+    <p>For the model to know which tools exist, that software also puts text of its own at the top of the context: a <em>system prompt</em> of standing instructions and a short description of every tool. You rarely see it, but the model reads it on every call.</p>
     <p>A chatbot that can use tools on its own to reach a goal is an <lit-term def="A model that uses tools on its own, in a loop, to achieve a goal on someone's behalf.">agent</lit-term> of its user. It can <em>do</em> things with real consequences, from an interface that feels like harmless talking.</p>
     <p>With reasoning and tools, the number of tokens a conversation uses stops matching the text you see on screen. One short request can set off a long chain of tool calls, each followed by a long block of the agent thinking through the result.</p>
   </lit-teach>
@@ -424,7 +425,7 @@
   <lit-teach>
     <p>A <lit-term def="The program around a model that runs its tool calls, manages its context, and connects it to files, commands and the web.">harness</lit-term> is the software that gives a model its tools and runs the loop. Common tools read and write files and run commands. At one extreme, a harness offers a single tool, <code>bash</code>, and the agent does everything through the command line. Such agents can run for a long time and get a lot done, but anyone who doesn't read code will struggle to follow what they're doing.</p>
     <p>Tools named <code>read</code>, <code>write</code>, <code>edit</code>, <code>search</code>, <code>fetch</code> and <code>load_skill</code> produce chains of calls that tell a story. Computer-use tools such as <code>click</code>, <code>type</code> and <code>screenshot</code> make it easy to picture how an agent is using your computer, or a remote sandbox.</p>
-    <p><strong>Self-extension:</strong> even a bash-only harness lets an agent extend itself. It can write a new command-line tool, then run it.</p>
+    <p><strong>Self-extension:</strong> even a bash-only harness lets an agent extend itself. It can write a new command (a small script), then run it through <code>bash</code>. The harness still lists just one tool; the agent has made itself a new command, not a new tool.</p>
     <p>Just as apps let you work on big projects and communicate with others, a harness is what lets an agent do the same. Even a simple chatbot has a harness with a single tool: <code>send_reply_to_user</code>.</p>
   </lit-teach>
 
@@ -537,7 +538,7 @@
     <h2>Two terms</h2>
     <p><strong>Zero data retention (ZDR)</strong> is a <em>retention</em> promise: the provider doesn't store your content at all, which is stronger than deleting it after, say, 30 days. Even without training on it, retained data can leak; ZDR shrinks that window to nothing. One wrinkle: a ZDR provider may still analyze your data as it passes through, or keep metadata about it.</p>
     <p><strong>Zero operator access (ZOA)</strong> is an <em>access</em> property: the operator has no technical means to read your content, even while it is passing through. A ZDR provider could turn into a data-retaining one overnight. ZOA designs make that switch hard, often by using <a href="https://confidentialinference.net/">confidential computing</a> with hardware that can prove what code it is running.</p>
-    <p>BayLeaf as an honest example: its API keeps no prompt or completion content, which is a strong ZOA <em>posture</em> but not a hardware-guaranteed one. Its Sealed lane encrypts requests to an attested enclave, so BayLeaf only carries ciphertext. BayLeaf Chat deliberately stores your conversation history, so it can't be ZOA.</p>
+    <p>BayLeaf as an honest example: its API keeps no prompt or completion content, and turns off the logging and caching that would let its operator look, so the operator has no standing access. That is a strong ZOA <em>posture</em>, not a hardware-guaranteed one: someone with deploy rights could still ship a version that logs, and nothing attested would stop it. Its Sealed lane encrypts requests to an attested enclave, so BayLeaf only carries ciphertext. BayLeaf Chat deliberately stores your conversation history, so it can't be ZOA.</p>
   </lit-teach>
 
   <lit-explore spins="x-retention-a"></lit-explore>
@@ -651,7 +652,7 @@
     </ul>
     <p>BayLeaf's experimental <a href="https://pouch.bayleaf.dev/">Pouch</a> brings these together. It's a single-page coding agent that can think through a model in your browser, a server on your own machine, or BayLeaf's Sealed lane, which BayLeaf itself can't read. It keeps your files and sessions on your device. It names its trust roots out loud: BayLeaf, your browser, and your own machine.</p>
     <h2>What changes</h2>
-    <p>When you run inference yourself, you become the provider. No outside provider retains your prompts, as long as everything in the path really is local. Nobody else can switch your model unless you let them. You're also the one who keeps it running.</p>
+    <p>When you run inference yourself, you become the provider. No outside provider retains your prompts, as long as everything in the path really is local. Nobody else can switch your model unless you let them (and loading a model in someone else's web page is one way of letting them). You're also the one who keeps it running.</p>
   </lit-teach>
 
   <lit-explore spins="x-home-a"></lit-explore>

@@ -28,6 +28,12 @@ for (const t of targets.filter(t => !only.length || only.includes(t.scene))) {
     page.on('pageerror', e => errors.push(e.message));
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
     const letter = t.tag.split('-').pop();
+    // A scene's later explorables open only once the earlier ones are worked.
+    if (t.index > 0) await ctx.addInitScript(({ scene, index }) => {
+      const p = JSON.parse(localStorage.getItem('literacy.progress.v1') || '{}');
+      for (let i = 0; i < index; i++) p[`${scene}:explore${i ? `:${i}` : ''}:done`] = true;
+      localStorage.setItem('literacy.progress.v1', JSON.stringify(p));
+    }, { scene: t.scene, index: t.index });
     await page.goto(`${BASE}?spin-${t.scene}=${letter}#${t.scene}`);
     // Pass the teach gate (self-certified reading) so the work is visible.
     const gate = page.locator(`lit-scene#${t.scene} lit-readcheck button`);

@@ -23,12 +23,15 @@ for (const [k, id] of ids.slice(0, -1).entries()) {
   if (await gate.count()) await gate.click();
   // Choices remain enabled after answering. Visit each exercise rather than
   // treating enabled buttons as a queue of unanswered predictions.
+  // Work them in order, as a reader would: a later explorable opens only once
+  // the earlier one is complete.
   const work = page.locator(`${S} lit-predict, ${S} lit-explore`);
   for (let i = 0; i < await work.count(); i++) {
     await work.nth(i).locator('.lit-options button').first().click();
     await page.waitForTimeout(150);
+    await work.nth(i).evaluate(x => x.querySelector('.lit-stage > *')?.complete?.('path test'));
+    await page.waitForTimeout(150);
   }
-  await page.evaluate(S => document.querySelectorAll(`${S} lit-explore .lit-stage > *`).forEach(x => x.complete?.('path test')), S);
   // Take the stance once it is on screen (a late argument appears on the first Continue).
   const stance = async () => {
     const st = page.locator(`${S} lit-stance`);

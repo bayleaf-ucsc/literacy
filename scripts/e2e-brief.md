@@ -25,45 +25,63 @@ re-reading large outputs.
 ## How a scene works
 - Teach: prose, then "I've read it: show me the work" reveals the work.
 - Work: a prediction (buttons; choose at least one, then freely change answers without resetting the exercise), then an
-  interactive explorable. Some scenes run two explorables in sequence: work both.
-  An explorable is finished when the status line under it changes to a debrief
-  sentence (and stops saying what is left).
+  interactive explorable. "Your task:" under the prediction states the whole goal.
+  Some scenes run two explorables in sequence: the second opens only when the first
+  is finished. An explorable is finished when its status bar changes from
+  "Left to do: ..." to "Done: ..." with a debrief sentence.
 - Argue: a first-person margin voice, a Dissent, then a stance: pick an option or type
   your own words and press "Use my words". Any answer is fine.
 - "Continue" works only when all three are done; otherwise it wiggles what is left.
 
 ## Browser, and token discipline (important)
-Use the code-mode `execute` tool and call `tools.openchamber_web({ action, parameters })`
-from inside it. Batch: one execute call can run several actions in sequence and return
-only what you need. Never return a whole-page snapshot. Pattern:
+If you have `tools.openchamber_web`, use it from code-mode `execute`. Subagents usually
+don't; use the shell wrapper `scripts/ocweb.mjs` instead (read its header):
 
-```js
-const W = async (a, p = {}) => JSON.parse(await tools.openchamber_web({ action: a, parameters: { tabId: TAB, ...p } }));
-await W('browser.click', { text: 'I\'ve read it: show me the work' });
-const s = await W('browser.snapshot', { selector: 'x-tokens-a' });
-return { text: s.data.text.slice(0, 3000), els: s.data.elements.map(e => `${e.selector} | ${e.label}`) };
+```zsh
+w(){ SLIM=1 node /Users/adam/Desktop/literacy/scripts/ocweb.mjs "$@"; }
+T=$(w browser.open '{"url":"http://127.0.0.1:PORT/?light#tokens"}' | node -pe 'JSON.parse(require("fs").readFileSync(0)).tabId')
+w browser.click "{\"tabId\":\"$T\",\"text\":\"I've read it: show me the work\"}"
+MAX=1200 w browser.snapshot "{\"tabId\":\"$T\",\"selector\":\"lit-explore[spins=x-tokens-a]\"}"
 ```
 
-Open with `browser.open { url }` (no tabId) and keep the returned tabId. Actions:
-snapshot {selector?}, click {selector | text}, type {selector, value, submit?},
-select, scroll, capture {label} (screenshot; read the saved image), close.
-Useful snapshot scopes: `lit-scene[active]`, the explorable tag (`x-<scene>-<letter>`),
+Actions: open {url} (keep the tabId), snapshot {selector?}, click {ref | selector | text},
+type {ref | selector, value, submit?}, press {key}, select, scroll, capture {label}
+(screenshot; read the saved image), close. Never take a whole-page snapshot. Useful
+scopes: `lit-scene[active]`, `lit-explore[spins=x-<scene>-<letter>]`,
 `lit-scene[active] lit-argue`, `lit-scene[active] .lit-next`.
-Range sliders: browser.type with a number usually sets them.
 
-URL: `http://127.0.0.1:PORT/?light#<scene-id>`. `?light` is required (it mounts
-explorables where the browser tool can see them). Known artifact of `?light`: a text
+URL: `http://127.0.0.1:PORT/?light#<scene-id>`. Use `?light`: without it, snapshot
+text leaves out most of what explorables render. Known artifact of `?light`: a text
 field may appear unnamed because its label's id collides with another scene's; ignore
-that. Use only your PORT. Close your tab when done.
+that. Use only your PORT (your own origin, so storage starts clean). Never touch tabs
+you did not open. Close your tab when done.
+
+Known tool limits, not page bugs: tabs may be closed under you when many testers run
+at once (reopen; finished work and predictions persist, in-progress work does not
+yet); browser.type often fails on range sliders (click the slider, then use arrow,
+Home, End or PageUp/PageDown keys); "lost keyboard focus" errors (retry).
 
 ## Two tips from earlier testers
-- After every step, read the explorable's status line (just below it, inside the
-  "Work it" card) and any checklist: they name exactly what is left. Do what they
-  say before concluding something is broken. If the status names a step you believe
-  you did, report the exact status text.
-- browser.type on a range slider sets its raw position. Log-scale sliders run from
-  position 0 to 1000, not in the displayed units: try a position, read the displayed
-  value, and adjust (bisect) until you hit the target.
+- After every step, read the explorable's "Left to do:" bar (at the bottom of the
+  "Work it" card) and any checklist: they should name exactly what is left. Do what
+  they say before concluding something is broken. If the bar names a step you believe
+  you did, or only counts ("2 of 4"), report the exact text.
+- Log-scale sliders run in raw positions (often 0 to 1000), not displayed units:
+  step, read the displayed value, and adjust.
+
+## Knowledge tracing (when your prompt gives you a seed)
+The orchestrator may seed you with the knowledge components (KCs) your scene
+demands, each known / shaky / unknown / forgotten for a reader arriving in order.
+Play the persona as that state: a forgotten KC is one you do not know. Log one ledger
+line whenever a KC is taught, practised, demanded, revised or contradicted:
+`step N | KC | before -> after | trigger (exact UI text)`. Log every moment of doubt
+as NEED-UNMET (a KC you lack: never taught, taught later, or forgotten), GOAL-HIDDEN
+(you can't tell what is wanted or left), AFFORDANCE (which control?) or
+FEEDBACK-SILENT (did it work?), with what resolved it and how many actions. If a doubt
+survives three attempts, read the explorable's source for the real completion
+condition and report the gap between copy and code. Add `ledger:`, `doubts:`,
+`kc gaps:` and `end state:` (what you now know; what you expect to have forgotten two
+scenes on) to your report.
 
 ## While you work, note
 Every stumble: unclear instructions, controls whose effect is not obvious, dead ends,
