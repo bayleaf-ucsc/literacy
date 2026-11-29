@@ -11,7 +11,7 @@
 
 export const KCS = {
   // Reading this essay: its own conventions, taught in the prologue
-  'site-predict': { name: 'Predictions open the work', gloss: 'An exercise opens once you mark the lesson read and make a prediction. Any answer opens it, and you can change your answer later.' },
+  'site-predict': { name: 'Predictions open the work', gloss: 'Exercises open once you mark the lesson read and predict. Any answer opens them, you can change it later, and nothing is added up.' },
   'site-task': { name: 'Your task', gloss: '"Your task" states everything an exercise asks, often a rough estimate before a number is revealed. "Left to do" names what remains.' },
   'site-second': { name: 'A second exercise', gloss: 'Some scenes hold two exercises. The second opens once the first is done, and its prediction can build on what the first showed.' },
   'site-argue': { name: 'The argument', gloss: 'The margin argues and a Dissent argues back. Each scene asks your stance before you continue; every answer is fine and stays in this browser.' },

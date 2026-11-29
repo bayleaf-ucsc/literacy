@@ -51,8 +51,9 @@ Three voices share the page; keep them distinct (see `css/theme.css` for typefac
 
 ## Invariants
 
-- Every stance answer is fine. Nothing is scored; the epilogue is a record, and nothing
-  becomes an agent instruction without the reader ticking it.
+- Every stance answer is fine. Predictions have answers and say whether a pick matched,
+  but nothing is added up: the store keeps picks, never right or wrong. The epilogue is a
+  record, and nothing becomes an agent instruction without the reader ticking it.
 - Readers cannot switch threads off. Continuing in order needs the lesson marked read,
   every exercise worked and the stance taken; the contents menu always allows jumping.
 - Everything a reader does stays in their browser (`localStorage`). No telemetry, no

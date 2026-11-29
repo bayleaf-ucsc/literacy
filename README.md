@@ -47,8 +47,8 @@ same scene thresholds as `scripts/kt.mjs` plus a week and a month for time. Each
 card with declared needs opens with a "Builds on ..." strip (state, a link back to where
 it was met, "Remind me" for the gloss); the epilogue's `<lit-knowledge>` lists every KC by
 the scene that first teaches it. "I know this" and "It's faded" record the reader's word
-(`kt:mine`), which wins until newer evidence arrives. Nothing is scored, and how well the
-reader did is never evidence. Readers from before this existed are backfilled once from
+(`kt:mine`), which wins until newer evidence arrives. Nothing is added up, and how well
+the reader did is never evidence (the store keeps a prediction's pick, not whether it matched). Readers from before this existed are backfilled once from
 their `:read` and `:done` keys.
 
 ## Files

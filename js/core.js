@@ -210,7 +210,9 @@ function renderPrediction(host, prediction, key, onAnswered) {
       o.feedback || '',
     );
     if (task) task.hidden = false;
-    if (!silent) progress.set(key, { pick: i, correct: !!o.correct });
+    // Only the pick: the verdict comes from the key each time, so there is no
+    // stored tally of right and wrong for anyone to add up later.
+    if (!silent) progress.set(key, { pick: i });
     // Unlock once: revisiting a prediction must not remount the exercise.
     if (!answered) { answered = true; onAnswered?.(i, !!o.correct); }
     if (!silent) fb.focus();
@@ -501,7 +503,7 @@ class LitExplore extends HTMLElement {
       carried.length ? el('ul', { class: 'lit-kt-list' }, ...carried.map(([id, g]) => ktRow(id, g, { remind: this.remind, home, here }))) : null,
       above.length ? el('p', { class: 'lit-kt-above' }, `From the lesson above: ${above.map(([id]) => name(id)).join(', ')}.`) : null,
       fresh.length ? el('p', { class: 'lit-kt-new' }, `Explained in this exercise: ${fresh.map(id => KCS[id]?.name || id).join(', ')}.`) : null,
-      el('p', { class: 'lit-kt-fine' }, 'A guess from what you did on this page, kept only in this browser. Nothing is scored, and your word overrides it. ',
+      el('p', { class: 'lit-kt-fine' }, 'A guess from what you did on this page, kept only in this browser. Nothing is added up, and your word overrides it. ',
         el('a', { href: '#roots' }, 'The whole record is at the end.')));
     ktRerender(this.builds, [details]);
   }
