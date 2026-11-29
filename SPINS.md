@@ -39,6 +39,8 @@ cards, a role to play. Each brief below is a starting point; push the design fur
   is untaught (or taught only later) or a missing cue, and warns when an assumed need
   was last taught or used three or more content scenes back. Add a KC to `js/kcs.js`
   with a gloss that is true on its own, since it is also the re-cue.
+  Don't declare the `site-` ids (reading the essay itself: predictions, tasks, a second
+  exercise, the argument): `siteNeeds()` in `js/kcs.js` adds them from page structure.
   Declarations are public copy: readers see each need's `name` and `gloss` on the Work
   card ("Builds on ..."), and the epilogue lists every KC, so name them well.
 - Work state: keep the reader's choices in `this.state` and call `this.save()` after

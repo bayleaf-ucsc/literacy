@@ -14,7 +14,7 @@
 // js/kit.js. A <lit-explore spins="x-tokens-a x-tokens-b"> lazily imports
 // explorables/tokens-a.js etc., so each design spin is one file.
 
-import { KCS } from './kcs.js';
+import { KCS, withSite, STANCE_NEEDS } from './kcs.js';
 
 const STORE = 'literacy.progress.v1';
 const progress = {
@@ -116,9 +116,11 @@ async function ktBackfill() {
         const key = `${s.id}:explore${i ? `:${i}` : ''}`;
         if (!p[`${key}:done`]) continue;
         const spins = (x.getAttribute('spins') || '').split(/\s+/).filter(Boolean);
-        const k = await knowledgeOf(spins.find(t => t.endsWith(`-${p[`${key}:spin`]}`)) || spins[0]);
-        if (k) kt.recordNow(s.id, [...(k.teaches || []).map(id => [id, 'practised']), ...Object.keys(k.needs || {}).map(id => [id, 'used'])]);
+        const declared = await knowledgeOf(spins.find(t => t.endsWith(`-${p[`${key}:spin`]}`)) || spins[0]);
+        const k = declared && withSite(declared, i);
+        if (k) kt.recordNow(s.id, [...k.teaches.map(id => [id, 'practised']), ...Object.keys(k.needs).map(id => [id, 'used'])]);
       }
+      if (p[`${s.id}:stance`]) kt.recordNow(s.id, STANCE_NEEDS.map(id => [id, 'used']));
     }
   }
   if (progress.get('kt:path') == null) progress.set('kt:path', []);
@@ -361,6 +363,7 @@ class LitExplore extends HTMLElement {
     // A scene may sequence several explorables; each keeps its own progress.
     const idx = scene ? [...scene.querySelectorAll('lit-explore')].indexOf(this) : 0;
     this.key = `${scene?.id}:explore${idx > 0 ? `:${idx}` : ''}`;
+    this.nth = Math.max(idx, 0);
     // Sequenced explorables open in order: a later prediction often builds on
     // (or would give away) the earlier exercise.
     this.prev = idx > 0 ? scene.querySelectorAll('lit-explore')[idx - 1] : null;
@@ -405,8 +408,12 @@ class LitExplore extends HTMLElement {
     const Ctor = customElements.get(tag);
     const lits = literacyExplanations(Ctor?.literacies);
     this.card.querySelector('.label').after(lits);
-    if (KT && Ctor) this.card.querySelector('.label').after(knowledgeView(Ctor.knowledge));
-    this.knowledge = Ctor?.knowledge;
+    // The essay's own conventions count too: what reading this page asks of
+    // an exercise is folded into what the spin declares (see siteNeeds).
+    this.knowledge = Ctor?.knowledge ? withSite(Ctor.knowledge, this.nth) : null;
+    if (KT && Ctor) this.card.querySelector('.label').after(knowledgeView(this.knowledge));
+    // A scene's second exercise re-cues how it got here.
+    if (this.nth) lits.after(el('p', { class: 'lit-cue' }, el('strong', {}, 'Remember: '), KCS['site-second'].gloss));
     this.builds = null;
     if (Object.keys(this.knowledge?.needs || {}).length) {
       this.builds = el('div', { class: 'lit-builds-host' });
@@ -430,7 +437,7 @@ class LitExplore extends HTMLElement {
       x.addEventListener('lit-complete', e => {
         status.setAttribute('data-done', '');
         status.replaceChildren(el('strong', {}, 'Done: '), e.detail?.note || 'Worked. You can continue.');
-        if (!this.done) { this.done = true; progress.set(`${this.key}:done`, true); kt.completed(this.closest('lit-scene')?.id, Ctor?.knowledge); }
+        if (!this.done) { this.done = true; progress.set(`${this.key}:done`, true); kt.completed(this.closest('lit-scene')?.id, this.knowledge); }
         this.dispatchEvent(new CustomEvent('lit-worked', { bubbles: true }));
       });
       stage.replaceChildren(x);
@@ -839,7 +846,11 @@ class LitStance extends HTMLElement {
   }
   get answer() { return progress.get(this.key); }
   choose(answer) {
+    const first = !this.answer;
     progress.set(this.key, answer);
+    // Taking a stance uses what the prologue taught about the argument.
+    const scene = this.closest('lit-scene');
+    if (first && scene) kt.record(scene.id, STANCE_NEEDS.map(id => [id, 'used']));
     this.render();
     this.dispatchEvent(new CustomEvent('lit-worked', { bubbles: true }));
   }
@@ -1013,9 +1024,12 @@ class LitKnowledge extends HTMLElement {
     });
     ktRerender(this, [
       el('h2', {}, 'What you met here, as this page guesses it'),
-      el('p', {}, 'This second record is a guess the page makes about what you have met here and how fresh it probably is. Its only evidence is what you did: marking a lesson read counts as meeting what it teaches, and finishing an exercise counts as practising what it teaches and using what it builds on. Something you met in this scene or the one before counts as fresh. Two scenes later, or after a week, it counts as fading. It counts as probably faded only when it is three scenes back and at least a day old, or after a month however far you have read, so working straight through in one sitting never takes anything past fading. The guess ignores how well you did, because nothing here is scored. When you say "I know this" or "It\'s faded", your word overrides the guess until you next meet the thing. Like everything else, it is kept only in this browser.'),
-      el('p', {}, 'This is called knowledge tracing. The essay\'s editors run a similar check over the essay itself, to make sure no exercise demands something it never taught. Their check is stricter on purpose: it assumes a reader may forget something three scenes later even in one sitting, so the essay reminds early. (The check is a small script in the essay\'s source code, ',
-        el('a', { href: 'https://github.com/bayleaf-ucsc/literacy/blob/main/scripts/kt.mjs' }, 'scripts/kt.mjs'), ', for anyone curious.)'),
+      el('p', {}, 'Everything you met on the way, from tokens to trust roots, including how to read this page itself. Each item carries the page\'s guess at how fresh it is for you, made only from what you did here, never from how well you did, and kept only in this browser. Your word overrides the guess.'),
+      el('p', {}, 'Keeping a record like this is called ',
+        el('a', { href: 'https://en.wikipedia.org/wiki/Bayesian_knowledge_tracing' }, 'knowledge tracing'),
+        '; this page uses a far simpler rule than the Bayesian kind. Looking it over and deciding what you really know is ',
+        el('a', { href: 'https://en.wikipedia.org/wiki/Metacognition' }, 'metacognition'),
+        ', thinking about your own thinking. It is also a job you can hand an agent: ask it to trace what readers of your own writing, lessons or instructions must already know, and where they first learn it. A machine that reads at length is good at noticing what a reader has not been told yet. The editors of this essay ask theirs to, every time an exercise changes.'),
       el('div', { class: 'lit-knowledge-stats' }, ...counts),
       ...groups.filter(Boolean),
     ]);

@@ -14,6 +14,8 @@
 //   WARN decayed       'assumed', but last taught or used 3+ content scenes back
 //   WARN unknown id    not in js/kcs.js
 // An explorable with no static knowledge is a WARN. Exit status 1 on any FAIL.
+// Reading the essay is traced too: siteNeeds() in js/kcs.js adds the site-
+// ids each exercise and stance relies on, from where it sits in its scene.
 //
 // Arrival states (for --seeds): taught or used in the previous content scene:
 // known; two back: shaky; three or more: forgotten; never: unknown.
@@ -27,20 +29,27 @@ const browser = await chromium.launch();
 const page = await browser.newPage();
 await page.goto(BASE);
 const { KCS, scenes } = await page.evaluate(async () => {
-  const { KCS } = await import(new URL('js/kcs.js', location.href).href);
+  const { KCS, withSite, STANCE_NEEDS } = await import(new URL('js/kcs.js', location.href).href);
   const scenes = [];
   for (const s of document.querySelectorAll('lit-scene:not([interstitial])')) {
     const teach = [...s.querySelectorAll('lit-teach[kc], lit-aside[kc]')]
       .filter(t => !t.closest('lit-human'))
       .flatMap(t => t.getAttribute('kc').split(/\s+/).filter(Boolean));
     const explorables = [];
-    for (const x of s.querySelectorAll('lit-explore')) {
+    for (const [nth, x] of [...s.querySelectorAll('lit-explore')].entries()) {
       const tag = (x.getAttribute('spins') || '').split(/\s+/)[0];
       const file = new URL(`explorables/${tag.replace(/^x-/, '')}.js`, location.href).href;
       await import(file);
       const source = await (await fetch(file)).text();
       const cued = [...source.matchAll(/\.cue\(\s*['"]([^'"]+)['"]/g)].map(m => m[1]);
-      explorables.push({ tag, knowledge: customElements.get(tag)?.knowledge || null, cued });
+      // The shell cues site-second itself, above a scene's later exercises.
+      if (nth) cued.push('site-second');
+      const declared = customElements.get(tag)?.knowledge;
+      explorables.push({ tag, knowledge: declared ? withSite(declared, nth) : null, cued });
+    }
+    // A stance is an exercise in reading the essay, with needs and no spin.
+    if (s.querySelector('lit-stance')) {
+      explorables.push({ tag: 'lit-stance', knowledge: { needs: Object.fromEntries(STANCE_NEEDS.map(id => [id, 'assumed'])), teaches: [] }, cued: [] });
     }
     if (teach.length || explorables.length) scenes.push({ id: s.id, teach, explorables });
   }
@@ -107,8 +116,9 @@ if (seedsFor) {
   console.log(seeds[seedsFor].map(l => `  ${l}`).join('\n') || '  (no declared needs)');
 } else {
   console.log(lines.join('\n'));
-  const declared = scenes.flatMap(s => s.explorables).filter(x => x.knowledge).length;
-  const total = scenes.flatMap(s => s.explorables).length;
+  const spins = scenes.flatMap(s => s.explorables).filter(x => x.tag !== 'lit-stance');
+  const declared = spins.filter(x => x.knowledge).length;
+  const total = spins.length;
   console.log(`${declared} of ${total} explorables declare knowledge; ${Object.keys(KCS).length} KCs; ${fails} FAIL, ${warns} WARN`);
 }
 process.exit(fails ? 1 : 0);

@@ -1,7 +1,8 @@
 // Knowledge components: the small, nameable things a reader can know.
 //
 // Each id is kebab-case with a scene prefix (tok-, dist-, param-, ...). The
-// shell's own conventions (buttons, gates, sliders) are not listed here.
+// site- ids are the essay's own conventions, the skill of reading this page;
+// no explorable declares them: siteNeeds() below infers them from structure.
 // `name` is 1-4 words. `gloss` is the one-line re-cue that this.cue(id)
 // shows, so it must be true and useful on its own: Teach voice (plain,
 // neutral, accurate), at most about 25 words, and in agreement with the
@@ -9,6 +10,12 @@
 // teaches in its kc="..." attribute.
 
 export const KCS = {
+  // Reading this essay: its own conventions, taught in the prologue
+  'site-predict': { name: 'Predictions open the work', gloss: 'An exercise opens once you mark the lesson read and make a prediction. Any answer opens it, and you can change your answer later.' },
+  'site-task': { name: 'Your task', gloss: '"Your task" states everything an exercise asks, often a rough estimate before a number is revealed. "Left to do" names what remains.' },
+  'site-second': { name: 'A second exercise', gloss: 'Some scenes hold two exercises. The second opens once the first is done, and its prediction can build on what the first showed.' },
+  'site-argue': { name: 'The argument', gloss: 'The margin argues and a Dissent argues back. Each scene asks your stance before you continue; every answer is fine and stays in this browser.' },
+
   // Prologue: reading, writing, counting
   'pro-read-dominates': { name: 'Mostly reading', gloss: 'Most of what an LLM does is read. Over an afternoon of agent work, it reads dozens, often hundreds, of tokens for every one it writes.' },
   'pro-numeracy': { name: 'Literacy counts', gloss: 'Literacy includes numeracy: AI literacy means counting tokens, parameters and prices well enough to check the claims made about them.' },
@@ -152,3 +159,17 @@ export const KCS = {
   'coda-literacy': { name: 'Literacy, tested', gloss: 'This essay\'s test of literacy: write something another person\'s agent can read and use, on a different client, provider and model.' },
   'roots-radical': { name: 'Radical', gloss: 'Radical comes from the Latin radix, root: understanding something so thoroughly that your relation to it changes.' },
 };
+
+// What reading the essay itself asks of an exercise, from where it sits: every
+// exercise opens on a prediction and states a task, and the nth exercise in a
+// scene (0-based) past the first waits on the one above it. The shell, not the
+// explorable, shows that last one's "Remember:" line. A stance asks for STANCE_NEEDS.
+export function siteNeeds(nth) {
+  return { 'site-predict': 'assumed', 'site-task': 'assumed', ...(nth ? { 'site-second': 'cue' } : {}) };
+}
+export const STANCE_NEEDS = ['site-argue'];
+
+// A spin's declared knowledge with the site's needs folded in.
+export function withSite(k, nth) {
+  return { needs: { ...siteNeeds(nth), ...(k?.needs || {}) }, teaches: k?.teaches || [] };
+}
