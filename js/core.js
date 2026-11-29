@@ -14,6 +14,8 @@
 // js/kit.js. A <lit-explore spins="x-tokens-a x-tokens-b"> lazily imports
 // explorables/tokens-a.js etc., so each design spin is one file.
 
+import { KCS } from './kcs.js';
+
 const STORE = 'literacy.progress.v1';
 const progress = {
   all() { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } },
@@ -21,6 +23,126 @@ const progress = {
   set(key, value) { const p = this.all(); p[key] = value; localStorage.setItem(STORE, JSON.stringify(p)); },
   clear() { localStorage.removeItem(STORE); },
 };
+
+// ---- Knowledge tracing, for the reader -----------------------------------
+// The model scripts/kt.mjs runs over the essay, run over this reader's actual
+// path instead. Evidence is only what they did: marking a lesson read, or
+// finishing an exercise (practising what it teaches, using what it needs).
+// Nothing about how well they did. It lives in the progress store, so
+// "forget my progress" forgets it too:
+//   kt:path    content-scene ids, in the order the reader worked them
+//   kt:events  [{ kc, kind: 'read'|'practised'|'used', scene, at, step }]
+//   kt:mine    { [kc]: { v: 'known'|'faded', at } }, the reader's own word
+// Scene thresholds match scripts/kt.mjs (DECAY = 3: 1 back known, 2 shaky,
+// 3+ forgotten); change them together. Days are the reader's addition: the
+// lint reads in one sitting, readers don't.
+const KT_RULES = { fadingScenes: 2, fadedScenes: 3, fadingDays: 7, fadedDays: 30, keep: 2000 };
+const DAY = 864e5;
+const KT_LABEL = { new: 'not met yet', fresh: 'fresh', fading: 'fading', faded: 'probably faded' };
+const KT_DID = { read: 'read it', practised: 'practised it', used: 'used it' };
+
+// What a scene's prose teaches, as the lint reads it (never from <lit-human>).
+function sceneTeaches(scene) {
+  return [...new Set([...scene.querySelectorAll('lit-teach[kc], lit-aside[kc]')]
+    .filter(t => !t.closest('lit-human'))
+    .flatMap(t => t.getAttribute('kc').split(/\s+/).filter(Boolean)))];
+}
+const spinURL = tag => new URL(`../explorables/${tag.replace(/^x-/, '')}.js`, import.meta.url).href;
+async function knowledgeOf(tag) {
+  try { await import(spinURL(tag)); } catch { return null; }
+  return customElements.get(tag)?.knowledge || null;
+}
+const sceneTitle = id => document.getElementById(id)?.getAttribute('title') || id;
+
+const kt = {
+  snapshot() {
+    const last = {};
+    for (const e of progress.get('kt:events') || []) last[e.kc] = e;
+    return { path: progress.get('kt:path') || [], last, mine: progress.get('kt:mine') || {}, now: Date.now() };
+  },
+  // Record now; kt.record (below) waits for the one-time backfill first.
+  recordNow(scene, entries) {
+    if (!entries.length) return;
+    const path = progress.get('kt:path') || [];
+    if (path.at(-1) !== scene) path.push(scene);
+    const at = Date.now(), step = path.length - 1;
+    const events = [...(progress.get('kt:events') || []), ...entries.map(([kc, kind]) => ({ kc, kind, scene, at, step }))];
+    progress.set('kt:path', path);
+    progress.set('kt:events', events.slice(-KT_RULES.keep));
+    document.dispatchEvent(new Event('lit-kt'));
+  },
+  record(scene, entries) { return ktReady.then(() => kt.recordNow(scene, entries)); },
+  completed(scene, k) {
+    if (!k) return;
+    return kt.record(scene, [...(k.teaches || []).map(id => [id, 'practised']), ...Object.keys(k.needs || {}).map(id => [id, 'used'])]);
+  },
+  // The reader's word; null clears it.
+  say(kc, v) {
+    const mine = progress.get('kt:mine') || {};
+    if (v) mine[kc] = { v, at: Date.now() }; else delete mine[kc];
+    progress.set('kt:mine', mine);
+    document.dispatchEvent(new Event('lit-kt'));
+  },
+  // The page's guess for one KC, as seen from scene `here`. The reader's word
+  // wins while it is newer than the last evidence; new evidence overrules it.
+  guess(kc, snap, here) {
+    const last = snap.last[kc], mine = snap.mine[kc];
+    const word = mine && (!last || mine.at > last.at) ? mine.v : null;
+    const overruled = mine && !word ? mine : null;
+    if (!last) return { state: 'new', word, overruled };
+    // Distinct scenes worked since, plus the one being read now, not counting
+    // the scene where it was met (the lint's "content scenes back").
+    const since = new Set(snap.path.slice(last.step + 1).concat(here ? [here] : []));
+    since.delete(last.scene); since.delete(null);
+    const days = (snap.now - last.at) / DAY;
+    const state = since.size >= KT_RULES.fadedScenes || days >= KT_RULES.fadedDays ? 'faded'
+      : since.size >= KT_RULES.fadingScenes || days >= KT_RULES.fadingDays ? 'fading' : 'fresh';
+    return { state, word, overruled, last, since: since.size, days };
+  },
+};
+
+// Readers from before kt:path existed: replay what the store says they did,
+// in essay order, once. Their dates are unknown, so they count as today.
+async function ktBackfill() {
+  if (progress.get('kt:path') != null) return;
+  const p = progress.all();
+  if (Object.keys(p).some(k => /:read$|:explore(:\d+)?:done$/.test(k))) {
+    for (const s of document.querySelectorAll('lit-scene')) {
+      if (p[`${s.id}:read`]) kt.recordNow(s.id, sceneTeaches(s).map(id => [id, 'read']));
+      for (const [i, x] of [...s.querySelectorAll('lit-explore')].entries()) {
+        const key = `${s.id}:explore${i ? `:${i}` : ''}`;
+        if (!p[`${key}:done`]) continue;
+        const spins = (x.getAttribute('spins') || '').split(/\s+/).filter(Boolean);
+        const k = await knowledgeOf(spins.find(t => t.endsWith(`-${p[`${key}:spin`]}`)) || spins[0]);
+        if (k) kt.recordNow(s.id, [...(k.teaches || []).map(id => [id, 'practised']), ...Object.keys(k.needs || {}).map(id => [id, 'used'])]);
+      }
+    }
+  }
+  if (progress.get('kt:path') == null) progress.set('kt:path', []);
+}
+const ktReady = ktBackfill().catch(e => console.warn('kt backfill', e));
+
+// Where each KC is first taught: prose first, else the first explorable.
+let ktProseHomes;
+function ktTeachHomes() {
+  if (!ktProseHomes) {
+    ktProseHomes = {};
+    for (const s of document.querySelectorAll('lit-scene')) for (const id of sceneTeaches(s)) ktProseHomes[id] ??= s.id;
+  }
+  return ktProseHomes;
+}
+let ktAllHomes;
+function ktHomes() {
+  return ktAllHomes ??= (async () => {
+    const home = { ...ktTeachHomes() };
+    for (const s of document.querySelectorAll('lit-scene')) for (const x of s.querySelectorAll('lit-explore')) {
+      for (const tag of (x.getAttribute('spins') || '').split(/\s+/).filter(Boolean)) {
+        for (const id of (await knowledgeOf(tag))?.teaches || []) home[id] ??= s.id;
+      }
+    }
+    return home;
+  })();
+}
 
 export const RUNGS = [
   ['consumer', 'Consumer'],
@@ -127,6 +249,48 @@ function knowledgeView(k) {
   return el('p', { class: 'lit-kt' }, `needs: ${needs}. teaches: ${(k.teaches || []).join(', ') || 'none'}.`);
 }
 
+// ---- The reader's view of the guess: rows shared by strip and ledger -----
+const sceneLink = id => el('a', { href: '#' + id }, sceneTitle(id));
+function ktPhrase(g, home) {
+  const met = g.last ? ['met in ', sceneLink(g.last.scene)] : [];
+  if (g.word) return [g.word === 'known' ? 'you said you know this' : 'you said this has faded', ...(met.length ? ['; ', ...met] : [])];
+  if (g.state === 'new') return ['not met yet', ...(home ? ['; taught in ', sceneLink(home)] : [])];
+  const ago = [g.since >= KT_RULES.fadingScenes ? `${g.since} scenes ago` : null,
+    g.days >= KT_RULES.fadingDays ? `${Math.floor(g.days)} days ago` : null].filter(Boolean);
+  return [`${KT_LABEL[g.state]}: `, ...met, ...(ago.length ? [`, ${ago.join(', ')}`] : [])];
+}
+ktRow.n = 0;
+function ktRow(id, g, ui) {
+  const kc = KCS[id] || { name: id, gloss: '' };
+  const glossId = `lit-kt-gloss-${++ktRow.n}`;
+  const open = ui.remind.has(id);
+  const gloss = el('p', { class: 'lit-kt-gloss', id: glossId, hidden: !open }, kc.gloss);
+  const remind = el('button', { type: 'button', 'aria-expanded': String(open), 'aria-controls': glossId, 'data-kt-focus': `${id}:remind`,
+    onclick: e => {
+      gloss.hidden = !gloss.hidden;
+      e.currentTarget.setAttribute('aria-expanded', String(!gloss.hidden));
+      gloss.hidden ? ui.remind.delete(id) : ui.remind.add(id);
+    } }, 'Remind me');
+  const say = (v, label) => el('button', { type: 'button', 'aria-pressed': String(g.word === v), 'data-kt-focus': `${id}:${v}`,
+    onclick: () => kt.say(id, g.word === v ? null : v) }, label);
+  return el('li', { class: 'lit-kt-row', 'data-state': g.word ? `said-${g.word}` : g.state },
+    el('div', {}, el('strong', {}, kc.name), ' ', el('span', { class: 'lit-kt-state' }, ...ktPhrase(g, ui.home?.[id]))),
+    g.overruled ? el('p', { class: 'lit-kt-note' },
+      `You said ${g.overruled.v === 'known' ? 'you knew this' : 'this had faded'}; since then you ${KT_DID[g.last.kind] || 'met it'}, so this is the page's guess again.`) : null,
+    el('div', { class: 'lit-kt-actions', role: 'group', 'aria-label': kc.name }, remind, say('known', 'I know this'), say('faded', "It's faded")),
+    gloss);
+}
+// Re-render in place without losing keyboard focus or what the reader opened.
+function ktRerender(host, kids) {
+  const a = document.activeElement;
+  const focus = host.contains(a) ? a.getAttribute('data-kt-focus') : null;
+  const opened = Object.fromEntries([...host.querySelectorAll('details[data-kt-open]')].map(d => [d.dataset.ktOpen, d.open]));
+  host.replaceChildren(...kids);
+  for (const d of host.querySelectorAll('details[data-kt-open]')) if (d.dataset.ktOpen in opened) d.open = opened[d.dataset.ktOpen];
+  if (focus) host.querySelector(`[data-kt-focus="${CSS.escape(focus)}"]`)?.focus();
+}
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
 // ---- <lit-predict> -------------------------------------------------------
 // Inline prediction defined in markup:
 //   <lit-predict question="...">
@@ -168,6 +332,7 @@ class LitExplore extends HTMLElement {
     this.done = !!progress.get(`${this.key}:done`);
     this.card = el('div', { class: 'lit-work' });
     this.append(this.card);
+    document.addEventListener('lit-kt', () => this.renderBuilds());
     // Load the explorable module only once its scene is first shown.
     if (scene && !scene.hasAttribute('active')) scene.addEventListener('lit-activate', () => this.render(), { once: true });
     else this.render();
@@ -200,8 +365,17 @@ class LitExplore extends HTMLElement {
       return;
     }
     const Ctor = customElements.get(tag);
-    this.card.querySelector('.label').after(literacyExplanations(Ctor?.literacies));
+    const lits = literacyExplanations(Ctor?.literacies);
+    this.card.querySelector('.label').after(lits);
     if (KT && Ctor) this.card.querySelector('.label').after(knowledgeView(Ctor.knowledge));
+    this.knowledge = Ctor?.knowledge;
+    this.builds = null;
+    if (Object.keys(this.knowledge?.needs || {}).length) {
+      this.builds = el('div', { class: 'lit-builds-host' });
+      lits.after(this.builds);
+      this.remind ??= new Set();
+      ktReady.then(() => this.renderBuilds());
+    }
     const mount = () => {
       const x = document.createElement(tag);
       // Work state persists beside the rest of the reader's progress, so
@@ -218,7 +392,7 @@ class LitExplore extends HTMLElement {
       x.addEventListener('lit-complete', e => {
         status.setAttribute('data-done', '');
         status.replaceChildren(el('strong', {}, 'Done: '), e.detail?.note || 'Worked. You can continue.');
-        if (!this.done) { this.done = true; progress.set(`${this.key}:done`, true); }
+        if (!this.done) { this.done = true; progress.set(`${this.key}:done`, true); kt.completed(this.closest('lit-scene')?.id, Ctor?.knowledge); }
         this.dispatchEvent(new CustomEvent('lit-worked', { bubbles: true }));
       });
       stage.replaceChildren(x);
@@ -232,6 +406,32 @@ class LitExplore extends HTMLElement {
       this.card.append(stage, status);
       mount();
     }
+  }
+
+  // What this exercise builds on, as the page guesses the reader holds it.
+  renderBuilds() {
+    if (!this.builds?.isConnected) return;
+    const needs = Object.entries(this.knowledge.needs);
+    const prior = needs.filter(([, how]) => how !== 'taught-here').map(([id]) => id);
+    const fresh = needs.filter(([, how]) => how === 'taught-here').map(([id]) => id);
+    const snap = kt.snapshot();
+    const here = this.closest('lit-scene')?.id;
+    const gs = prior.map(id => [id, kt.guess(id, snap, here)]);
+    const bucket = g => g.word ? `said-${g.word}` : g.state;
+    const words = { fresh: 'fresh', fading: 'fading', faded: 'probably faded', new: 'not met yet', 'said-known': 'you know, by your word', 'said-faded': 'faded, by your word' };
+    const parts = Object.entries(words).map(([b, w]) => [gs.filter(([, g]) => bucket(g) === b).length, w]).filter(([n]) => n).map(([n, w]) => `${n} ${w}`);
+    const allMet = gs.every(([, g]) => g.word || g.state !== 'new');
+    const summary = prior.length
+      ? `Builds on ${plural(prior.length, 'thing')}${allMet ? " you've met" : ''} (${parts.join(', ')})${fresh.length ? ` and introduces ${fresh.length}` : ''}.`
+      : `Introduces ${plural(fresh.length, 'new thing')}.`;
+    const details = el('details', { class: 'lit-builds', 'data-kt-open': 'builds',
+      open: gs.some(([, g]) => !g.word && (g.state === 'faded' || g.state === 'new')) },
+      el('summary', { 'data-kt-focus': 'summary' }, summary),
+      prior.length ? el('ul', { class: 'lit-kt-list' }, ...gs.map(([id, g]) => ktRow(id, g, { remind: this.remind, home: ktTeachHomes() }))) : null,
+      fresh.length ? el('p', { class: 'lit-kt-new' }, `New here: ${fresh.map(id => KCS[id]?.name || id).join(', ')}.`) : null,
+      el('p', { class: 'lit-kt-fine' }, 'A guess from what you did on this page, kept only in this browser. Nothing is scored, and your word overrides it. ',
+        el('a', { href: '#roots' }, 'The whole record is at the end.')));
+    ktRerender(this.builds, [details]);
   }
 }
 
@@ -506,6 +706,12 @@ class LitScene extends HTMLElement {
     // Teach gate: the work thread waits behind "I've read this".
     const firstWork = this.querySelector(':scope > lit-explore, :scope > lit-predict');
     if (firstWork && this.querySelector(':scope > lit-teach')) firstWork.before(el('lit-readcheck'));
+    // A lesson with no exercise has no "I've read it" gate (the coda, the
+    // epilogue): for knowledge tracing, opening it counts as reading it, once.
+    else if (sceneTeaches(this).length) this.addEventListener('lit-activate', () => ktReady.then(() => {
+      if ((progress.get('kt:events') || []).some(e => e.scene === this.id && e.kind === 'read')) return;
+      kt.recordNow(this.id, sceneTeaches(this).map(id => [id, 'read']));
+    }));
   }
 }
 
@@ -545,6 +751,7 @@ class LitReadcheck extends HTMLElement {
       el('p', {}, 'Read the lesson above, then open the exercises.'),
       el('button', { type: 'button', onclick: () => {
         this.done = true; progress.set(this.key, true); this.render();
+        if (this.scene) kt.record(this.scene.id, sceneTeaches(this.scene).map(id => [id, 'read']));
         this.firstElementChild.focus();
         this.dispatchEvent(new CustomEvent('lit-worked', { bubbles: true }));
       } }, "I've read it: show me the work")));
@@ -698,10 +905,60 @@ class LitRoots extends HTMLElement {
   }
 }
 
+// ---- <lit-knowledge>: the epilogue's record of what you met ----------------
+// The reader-facing side of knowledge tracing: every KC, grouped by the scene
+// that first teaches it, with the page's guess and the reader's word.
+class LitKnowledge extends HTMLElement {
+  connectedCallback() {
+    if (this._built) return; this._built = true;
+    this.scene = this.closest('lit-scene');
+    this.remind = new Set();
+    this.scene?.addEventListener('lit-activate', () => this.render());
+    document.addEventListener('lit-kt', () => this.render());
+    this.render();
+  }
+  async render() {
+    if (this.scene && !this.scene.hasAttribute('active')) return;
+    await ktReady;
+    const home = await ktHomes();
+    // Reading the record does not age what it records: its own scene is not
+    // counted as a scene since.
+    const snap = kt.snapshot();
+    snap.path = snap.path.map(id => id === this.scene?.id ? null : id);
+    const gs = Object.keys(KCS).map(id => [id, kt.guess(id, snap, null)]);
+    const bucket = g => g.word ? 'word' : g.state;
+    const counts = [['fresh', 'Fresh'], ['fading', 'Fading'], ['faded', 'Probably faded'], ['word', 'Your word'], ['new', 'Not met yet']]
+      .map(([b, label]) => el('div', {}, el('strong', {}, String(gs.filter(([, g]) => bucket(g) === b).length)), ' ', label.toLowerCase()));
+    const ui = { remind: this.remind, home };
+    const scenes = [...document.querySelectorAll('lit-scene')].map(s => s.id);
+    const groups = [...scenes, null].map(sid => {
+      const mine = gs.filter(([id]) => (home[id] ?? null) === sid);
+      if (!mine.length) return null;
+      const met = mine.filter(([, g]) => g.word || g.state !== 'new');
+      const unmet = mine.filter(([, g]) => !g.word && g.state === 'new');
+      return el('section', { class: 'lit-knowledge-scene' },
+        el('h3', {}, sid ? sceneLink(sid) : 'Not taught in any scene'),
+        met.length ? el('ul', { class: 'lit-kt-list' }, ...met.map(([id, g]) => ktRow(id, g, ui))) : null,
+        unmet.length ? el('details', { 'data-kt-open': `unmet-${sid}` },
+          el('summary', { 'data-kt-focus': `unmet-${sid}` }, `${unmet.length} not met yet`),
+          el('ul', { class: 'lit-kt-list' }, ...unmet.map(([id, g]) => ktRow(id, g, ui)))) : null);
+    });
+    ktRerender(this, [
+      el('h2', {}, 'What you met here, as this page guesses it'),
+      el('p', {}, 'This second record is a guess the page makes about what you have met here and how fresh it probably is. Its only evidence is what you did: marking a lesson read counts as meeting what it teaches, and finishing an exercise counts as practising what it teaches and using what it builds on. Something you met in this scene or the one before counts as fresh. Two scenes later, or after a week, it counts as fading; three scenes later, or after a month, as probably faded. The guess ignores how well you did, because nothing here is scored. When you say "I know this" or "It\'s faded", your word overrides the guess until you next meet the thing. Like everything else, it is kept only in this browser.'),
+      el('p', {}, 'This is called knowledge tracing. The essay\'s editors run the same rules over the essay itself, to check that no exercise demands something it never taught: see ',
+        el('a', { href: 'https://github.com/bayleaf-ucsc/literacy/blob/main/scripts/kt.mjs' }, 'scripts/kt.mjs'), ' in the source.'),
+      el('div', { class: 'lit-knowledge-stats' }, ...counts),
+      ...groups.filter(Boolean),
+    ]);
+  }
+}
+
 // Order matters: children upgrade before the course reads their state.
 customElements.define('lit-readcheck', LitReadcheck);
 customElements.define('lit-stance', LitStance);
 customElements.define('lit-roots', LitRoots);
+customElements.define('lit-knowledge', LitKnowledge);
 customElements.define('lit-specimen', LitSpecimen);
 customElements.define('lit-scene', LitScene);
 customElements.define('lit-predict', LitPredict);

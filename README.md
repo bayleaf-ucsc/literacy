@@ -40,6 +40,17 @@ links back to revise them. Readers tick which statements become an AGENTS.md pre
 nothing becomes an agent instruction without that opt-in. Everything lives in
 `localStorage` only.
 
+Knowledge tracing is visible to the reader too. `js/core.js` logs evidence from the
+reader's actual path (`kt:path`, `kt:events`: a lesson marked read, an exercise
+finished) and guesses each KC as fresh, fading, probably faded or not met yet, with the
+same scene thresholds as `scripts/kt.mjs` plus a week and a month for time. Each Work
+card with declared needs opens with a "Builds on ..." strip (state, a link back to where
+it was met, "Remind me" for the gloss); the epilogue's `<lit-knowledge>` lists every KC by
+the scene that first teaches it. "I know this" and "It's faded" record the reader's word
+(`kt:mine`), which wins until newer evidence arrives. Nothing is scored, and how well the
+reader did is never evidence. Readers from before this existed are backfilled once from
+their `:read` and `:done` keys.
+
 ## Files
 
 - `index.html`: all content. One `<lit-scene>` per scene, routed by `#id`.
