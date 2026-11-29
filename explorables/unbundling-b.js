@@ -91,12 +91,12 @@ function fewestStacks() {
 
 class UnbundlingB extends Explorable {
   static prediction = {
-    question: 'Now that the layers mix freely, five people bring five needs: privacy, no budget, no internet, local knowledge, hard reasoning. Will one well-chosen stack serve them all?',
+    question: 'Now that the layers mix freely, five people bring five needs: privacy, no budget, no internet, local knowledge, hard reasoning. One will work on a plane with no internet; another needs the strongest reasoning on offer. Can one stack serve both of them?',
     options: [
-      { label: 'Yes: find the best stack and keep it', correct: false,
-        feedback: 'Mostly, but not all: one good stack can serve four of the five. A small open-weight model on your laptop covers privacy, cost, offline use and local notes, but it is the weakest choice for hard reasoning; a campus service with a big model handles the hard reasoning but cannot fly with you. Needs pull in different directions.' },
-      { label: 'No: different needs call for different stacks', correct: true,
-        feedback: 'One default can cover several needs, but here no single stack covers all five: being offline and needing a big model pull apart. Unbundling is what lets you keep a default and still have alternatives.' },
+      { label: 'Yes: put a good model on the laptop and use it for everything', correct: false,
+        feedback: 'A laptop stack covers a lot: privacy, cost, offline use, local notes. But what fits on a 16 GB laptop is a small model, the weakest choice for hard reasoning, and the big models that reason best run on servers you cannot reach from a plane. Those two needs pull apart.' },
+      { label: 'No: what runs offline is smaller than what hard reasoning needs', correct: true,
+        feedback: 'Right. Offline means the model is on your device, which means small; the strongest reasoning means a big model on someone\'s servers. One default can still cover several needs, and unbundling is what lets you keep it and still have alternatives.' },
     ],
     after: 'You staff the help desk. Estimate the fewest stacks that could serve everyone, then hand each of the five people a stack that works for them with no catch.',
   };

@@ -74,14 +74,12 @@ function closeness(guess, actual) {
 
 class AgentsB extends Explorable {
   static prediction = {
-    question: 'In the last exercise, every model call re-read its whole context. In this agent\'s trace, which kind of text fills most of that context?',
+    question: 'In the last exercise, every model call re-read its whole context. This agent moves a meeting and sends an email, and its tool results are short: a calendar lookup and two confirmations. Which kind of text fills most of its context?',
     options: [
       { label: 'Your request and the model\'s own writing', correct: false,
         feedback: 'Those are the parts you picture, but your request is 22 tokens and the model writes about 470. The app\'s built-in instructions and tool descriptions, which you never see, come to 1,800: nearly three quarters of the context.' },
-      { label: 'Tool results', correct: false,
-        feedback: 'Tool results can be huge (a fetched web page, a whole file), but here they are short, about 190 tokens. The app\'s built-in instructions and tool descriptions, which you never see, come to 1,800: nearly three quarters of the context.' },
       { label: 'The app\'s built-in instructions and tool descriptions', correct: true,
-        feedback: 'Right. Before you type a word, the app\'s makers have written about 1,800 tokens you never see. By the end they are nearly three quarters of the context; your request is under 1%.' },
+        feedback: 'Right. Before you type a word, the app\'s makers have written about 1,800 tokens you never see. By the end they are nearly three quarters of the context; your request is under 1%. In sessions that read whole files or web pages, tool results take over instead, with the instructions still underneath.' },
     ],
     after: 'Estimate one number, step through the trace answering its three checkpoints, write an approval policy for the agent\'s three actions, then replay the request under it. Your screen is on the left (or on top); the model\'s context is beside it.',
   };

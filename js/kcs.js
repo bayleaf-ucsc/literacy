@@ -10,7 +10,7 @@
 
 export const KCS = {
   // Prologue: reading, writing, counting
-  'pro-read-dominates': { name: 'Mostly reading', gloss: 'Most of what an LLM does is read. In agent sessions, the tokens it writes are a small share of the tokens it processes.' },
+  'pro-read-dominates': { name: 'Mostly reading', gloss: 'Most of what an LLM does is read. Over an afternoon of agent work, it reads dozens, often hundreds, of tokens for every one it writes.' },
   'pro-numeracy': { name: 'Literacy counts', gloss: 'Literacy includes numeracy: AI literacy means counting tokens, parameters and prices well enough to check the claims made about them.' },
 
   // Tokens

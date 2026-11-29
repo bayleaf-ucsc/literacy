@@ -108,10 +108,10 @@ const sub = rt => [rt.model ? `${usd(cost(rt))} · ${tokText(rt.tokens)} tok · 
 
 class CostsB extends Explorable {
   static prediction = {
-    question: 'Your office runs six AI jobs this term, all on a medium-sized model, and the bill is over budget. Where is most of the money going?',
+    question: 'Your office runs six AI jobs this term, all on the same medium-sized model, and the bill is over budget. They range from one hard question about local history (a few thousand tokens) to autocomplete in a code lab all term (millions of tokens). Where is most of the money going?',
     options: [
-      { label: 'The hardest jobs, which need the most capable model', feedback: 'Hard jobs are often small: a question, a document, a few thousand tokens. Even on a large model they cost cents. The bill is driven by volume, so the place to look first is the routine work you run millions of tokens through.' },
-      { label: 'Routine, high-volume jobs on a bigger model than they need', correct: true, feedback: 'Yes. You just saw that cost is price times tokens; across a whole office, the tokens term dominates. Routine jobs run millions of tokens, so moving them to a small model, or off AI, saves far more than anything you do with the hard jobs.' },
+      { label: 'The hardest jobs, which ask the most of the model', feedback: 'Hardness does not show up on this bill. Every job pays the same price per token, so the bill is price times tokens with one price: the jobs that run the most tokens cost the most. A hard question of a few thousand tokens costs a fraction of a cent.' },
+      { label: 'The jobs that run the most tokens', correct: true, feedback: 'Right. With one price for every job, the bill is just tokens times that price, so volume decides. Routine, high-volume jobs are where to look first: moving them to a small model, or off AI, saves far more than anything you do with the hard ones.' },
     ],
     after: 'Estimate the biggest job’s share, then for every job pick the standard you judge the people it affects would set and a route that meets it, and run the term until every job meets its standard within both the money and the energy budget. Prices, energy and the verdicts are simulated.',
   };

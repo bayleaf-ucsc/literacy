@@ -49,14 +49,12 @@ const RATINGS = ['I could follow it', 'Partly', 'Lost me'];
 
 class HarnessA extends Explorable {
   static prediction = {
-    question: 'Two agents get the same model and the same file and network permissions. One harness offers only bash; the other offers eight named tools, none of which runs code. Which agent can do more?',
+    question: 'Two agents get the same model and the same file and network permissions. One harness offers only bash; the other offers eight named tools, none of which runs code. Is there anything the bash agent can do that the other cannot?',
     options: [
-      { label: 'The one with eight named tools', correct: false,
-        feedback: 'Here, more names, not more power. With the same permissions, a shell can run any installed program, including ones the agent writes itself. What the named tools add is a trail that a person can read. (A named-tools harness that included a code-running tool would close the gap the other way.)' },
-      { label: 'The bash-only one', correct: true,
-        feedback: 'With equal permissions, bash can do nearly anything these named tools do, and more: it can run any installed program, including one the agent writes itself. The named tools buy legibility instead: a list of read, search, write tells a story that grep (search files for text) and sed (pick out or edit lines) do not.' },
-      { label: 'About the same; the difference is who can follow along', correct: false,
-        feedback: 'Half right. For an everyday task both finish, and the real difference you will see is who can follow along. But bash can also run any program, including one the agent writes, and none of these eight named tools runs code, so the bash agent can do more.' },
+      { label: 'No: eight named tools cover more ground than one', correct: false,
+        feedback: 'More names, not more power. With the same permissions, a shell can run any installed program, including one the agent writes itself, and none of the eight named tools runs code. What the named tools add is a trail a person can read. (A named-tools harness that included a code-running tool would close the gap.)' },
+      { label: 'Yes: it can run any program, including one it writes', correct: true,
+        feedback: 'Right. With equal permissions, bash can do nearly anything these named tools do, and it can also run programs, including ones the agent writes. For an everyday task both finish; what the named tools buy is legibility: read, search, write tells a story that grep (search files for text) and sed (pick out or edit lines) do not.' },
     ],
     after: 'Estimate the computer-use calls, then step through all six moments. At moment 5, rate each harness and write the missing log line for the bash call at moment 3; moment 6 unlocks once moments 1 to 5 are visited and those are done.',
   };

@@ -34,12 +34,12 @@ function draw(model, topJ, temp) {
 
 class DistributionsB extends Explorable {
   static prediction = {
-    question: 'Below you play against a toy model, built so its numbers follow what each context leaves open. For "My favorite color is", how much probability does it put on its single most likely next word?',
+    question: 'A model trained only on lots of web text (no chatbot training yet) reads "My favorite color is". How much probability does it put on its single most likely next word?',
     options: [
-      { label: 'Most of it, over 70%: models answer confidently', correct: false,
-        feedback: 'Nothing in this context picks a color, so the toy model spreads its probability out, with the top word well under half. Its numbers are illustrative, not measured: a real model may be more or less peaked, and a confident-sounding reply does not tell you which.' },
-      { label: 'Well under half: the context leaves it open', correct: true,
-        feedback: 'Nothing in the context picks a color, so the toy model spreads its probability out. Its numbers are illustrative, not measured from a real model. A chat reply can sound just as sure either way, because it shows one pick, not the spread.' },
+      { label: 'Most of it, over 70%', correct: false,
+        feedback: 'Millions of different people wrote that phrase online and finished it differently, so a model of web text spreads its probability across many colors, with the top one well under half. Chatbots can be more peaked: later training pushes them toward one favorite answer, a habit you will meet in this act.' },
+      { label: 'Well under half', correct: true,
+        feedback: 'Right. Millions of different people wrote that phrase online and finished it differently, so a model of web text spreads its probability across many colors. The toy model below follows the same idea, with illustrative numbers. A chat reply hides this either way: it shows one pick, not the spread.' },
     ],
     after: 'Be the model for four contexts: write the word you would put next, spread your weight across the candidates, lock it in and compare. Once, after a lock-in, also draw a simulated sample at low and at high temperature.',
   };

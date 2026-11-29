@@ -80,10 +80,10 @@ const LABEL = { base: 'Base model', post: 'Post-trained' };
 
 class PosttrainingM extends Explorable {
   static prediction = {
-    question: 'You send "How do I stop my bike chain from squeaking?" to a base model (pre-training only), with nothing else in its context. What comes back?',
+    question: 'You send "How do I stop my bike chain from squeaking?" to a base model (pre-training only), with nothing else in its context. Whatever comes back, what is the model doing?',
     options: [
-      { label: 'An answer, maybe a rough one', feedback: "Possible: plenty of pages follow a question with its answer. But a base model is not taking a turn, it is continuing text, and a question like this often opens a forum thread, so a likely continuation is more of the thread: the asker's details, usernames, replies." },
-      { label: 'More of a page that starts with that question', correct: true, feedback: 'Likely, though not guaranteed. A base model continues documents, and your question looks like the top of a forum thread, so it often writes more thread. Answering reliably, in a turn, is a habit strengthened by post-training, or coaxed out with examples in the context.' },
+      { label: 'Answering your question', feedback: "It may well write an answer, since plenty of pages follow a question with one. But it is not taking a turn in a conversation: nothing in its training said someone is asking. It continues the text, and a question like this often opens a forum thread, so the continuation may be more thread instead: the asker's details, usernames, replies." },
+      { label: 'Continuing a page that starts with your question', correct: true, feedback: 'Right. A base model continues documents. Sometimes the likeliest continuation is an answer, and often, since your question looks like the top of a forum thread, it is more thread. Answering reliably, in a turn, is a habit strengthened by post-training, or coaxed out with examples in the context.' },
     ],
     after: 'In the lab, see the base model with no scaffold, tick example turns, add the stop sequence, and open four different kinds of tell, one of them copied from your scaffold. Then estimate your score and call six fresh snippets.',
   };

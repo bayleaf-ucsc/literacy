@@ -86,10 +86,10 @@ const words = s => s.trim().split(/\s+/).filter(Boolean).length;
 
 class HomeB extends Explorable {
   static prediction = {
-    question: 'The checker showed what fits on your device and whom each route trusts. If you move a request from a vendor’s app toward your own browser tab, is every step a pure gain?',
+    question: 'The checker showed what fits on your device and whom each route trusts. As you move a request from a vendor’s app toward your own browser tab, what happens to the work of keeping it all running?',
     options: [
-      { label: 'No: each step trades something, such as model size, money or upkeep, for control', correct: true, feedback: 'Right. Control tends to rise as you move home, but the biggest models drop away and keeping things running becomes your job. Some steps cost more money, some less. The ledger at each stop shows the trade.' },
-      { label: 'Yes: once a model fits, running it yourself is better on every count', feedback: 'Better on some counts, not every count. Fitting is the floor: what fits is smaller than the frontier, and the upkeep is now yours. The ledger at each stop shows what each step trades.' },
+      { label: 'It grows: the upkeep becomes yours', correct: true, feedback: 'Right. Control tends to rise as you move home, and so does the work: updates, breakage and choosing models are now your job, and the biggest models drop away. Some steps cost more money, some less. The ledger at each stop shows the trade.' },
+      { label: 'It shrinks: no account, no subscription, no vendor', feedback: 'You do drop the account and the vendor, and that is real control. But the vendor was doing the upkeep: updates, breakage and choosing models are now yours, and what fits is smaller than the frontier. The ledger at each stop shows what each step trades.' },
     ],
     after: 'Move a request toward home one stop at a time, naming what each step traded, and stop wherever it is enough for you. There, say why, estimate an hour of laptop electricity if you have not yet, decide what to do for a colleague or classmate who wants your setup, and draft them a note that covers all three points (costs and model sizes are illustrative; Pouch is experimental).',
   };

@@ -95,12 +95,12 @@ const MAX_MS = Math.max(...Object.values(SIMS).map(s => s.ms));
 
 class AgentsA extends Explorable {
   static prediction = {
-    question: 'With reasoning and tools both switched on, how many tokens does the model process compared with the reply you read?',
+    question: 'With reasoning and tools both switched on, the model searches the booking system twice before it replies. How many times does it read its whole context from the top?',
     options: [
-      { label: 'A bit more than the reply', correct: false,
-        feedback: 'It seems that way because the reply is all you see. But each tool result ends one model call and starts another that reads the whole context again, and the reasoning and tool traffic are hidden. Here the model handles about 80 times the tokens of its reply, and real system prompts are often much longer.' },
-      { label: 'Many times more than the reply', correct: true,
-        feedback: 'Right. Hidden reasoning, tool calls and tool results all enter the context, and every new model call reads that context from the top. The reply is a small tip on a large pile.' },
+      { label: 'Once: it reads your request, then keeps going', correct: false,
+        feedback: 'That is how a person would do it, holding the thread in mind. But a tool result ends one model call, and the next call starts by reading everything again: instructions, your request, its reasoning, the call and now the result. Two searches make three calls, and three full reads.' },
+      { label: 'Three times: once at the start, and again after each search result', correct: true,
+        feedback: 'Right. A tool result ends one model call, and the next starts by reading the whole context from the top, now one result longer. That is where the prologue\'s ratio comes from: every step pays for a full re-read.' },
     ],
     after: 'Estimate the time with both switches on, then try all four switch combinations, open at least one reasoning block, one tool call and one tool result, write the booking search yourself, and choose a setting for this request.',
   };

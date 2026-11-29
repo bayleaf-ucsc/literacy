@@ -96,8 +96,8 @@ class InjectionB extends Explorable {
   static prediction = {
     question: 'A web page could steer your agent once. A SKILL.md from a popular repository with thousands of stars loads into every session that needs it. What is the most reliable check before installing it?',
     options: [
-      { label: 'The stars: popular skills have been looked over', correct: false,
-        feedback: 'Stars measure attention, not review, and the file can change after you star it. Plain language is the point: you can read it yourself, so do.' },
+      { label: 'Ask your agent to read it and flag anything risky', correct: false,
+        feedback: 'Tempting, and it may catch the obvious lines. But a hostile skill is written to steer whatever model reads it, and asking your agent to review it means its words land in your agent\'s context. The one reader it cannot instruct is you. Plain language is the point: you can read it yourself, so do.' },
       { label: 'Read the whole file yourself, and anything it fetches or runs', correct: true,
         feedback: 'A skill is a program written in prose. Reading it is the core of the audit; anything it pulls in at run time, and the tools the agent already holds, are part of what you are trusting too.' },
     ],

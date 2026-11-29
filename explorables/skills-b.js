@@ -69,12 +69,12 @@ const DEBRIEF = 'In this simulation, a few plain sentences read at session start
 
 class SkillsB extends Explorable {
   static prediction = {
-    question: 'Mid-conversation, you add a line to the project\'s AGENTS.md: "Keep replies short." What happens to the agent\'s very next reply?',
+    question: 'Your harness, like many, shows the agent its AGENTS.md when a session starts. Mid-conversation, you add a line to the file: "Keep replies short." What happens to the agent\'s very next reply?',
     options: [
-      { label: 'It gets shorter right away, because the agent keeps watching the file',
-        feedback: 'In most harnesses the agent is not watching. AGENTS.md is read when a session starts and placed at the top of the context, so the running session still has the old text.' },
-      { label: 'Usually nothing changes until a new session starts', correct: true,
-        feedback: 'Right. The file is shown to the agent at session start, so an edit takes effect in the next session (or when you ask the agent to reread it). Some harnesses differ; check yours.' },
+      { label: 'It gets shorter right away: the file now says so',
+        feedback: 'The file says so, but the agent is not watching it. Its context still holds the copy made at session start, and the model reads only its context, so the running session keeps the old text.' },
+      { label: 'Nothing changes until a new session starts', correct: true,
+        feedback: 'Right. The model reads only its context, and the context holds the copy made at session start. The edit takes effect in the next session, or when you ask the agent to reread the file. Some harnesses reread it before every reply instead; check yours.' },
     ],
     after: 'Satisfy three people in turn: tick lines in the AGENTS.md, start a new session so the simulated agent loads your edit, and read its reply until every check is met (at Jun\'s turn, estimate the reply\'s length first). The third person needs everyone\'s checks met at once.',
   };

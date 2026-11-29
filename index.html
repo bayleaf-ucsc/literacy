@@ -133,10 +133,11 @@
 
   <!-- You could read the answer right here in the source. You could also
        peek at the last page of a mystery novel. We trust you. -->
-  <lit-predict question="An AI agent spends an afternoon working on your project. Of all the tokens (word pieces) it processes, roughly what share did it write itself?"
-    after="Keep this number in mind. We come back to it when we reach caching, in Act II.">
-    <option feedback="That's the intuition most people bring, because the visible product is writing. In long agentic sessions, though, nearly everything processed is the model re-reading its context.">About half</option>
-    <option correct feedback="Agent sessions are dominated by reading: the model re-reads files, tool results and its own earlier turns many times over. Output is a sliver of the total.">Around 1 in 20, or less</option>
+  <lit-predict question="An AI agent spends an afternoon working on your project. Your messages and the replies you see are about the same length. For every token (word piece) it writes, roughly how many does it read? Re-reading counts as reading."
+    after="Keep this ratio in mind. We come back to it when we reach caching, in Act II.">
+    <option feedback="That's what the screen suggests: you write a paragraph, it writes a paragraph. But the model keeps no memory between steps. Before each reply it re-reads the whole conversation from the top, plus instructions and files you never see.">About one</option>
+    <option feedback="That would be right if it only re-read the conversation you can see. But one message from you can set off dozens of steps (searching, opening files, checking results), and each step re-reads everything so far.">About ten</option>
+    <option correct feedback="Before each step, however small, it re-reads its whole context: instructions, files, tool results and everything said so far. The ratio climbs as the afternoon goes on. Writing is a sliver of the work. And some of what it re-reads, it wrote: the model is one of its own most frequent readers.">Dozens, often hundreds</option>
   </lit-predict>
 
   <lit-argue>
@@ -359,7 +360,7 @@
     <p>When a model processes input tokens to decide what to write next, you can say it is <em>reading</em> its inputs and <em>writing</em> its outputs. For people, reading is usually easier than writing, and re-reading something familiar is easier than reading something new. Re-reading what you just wrote takes almost no effort.</p>
     <p>Inference engines have the same trick, called <lit-term def="Keeping the model's processed version of a context so the same prefix doesn't have to be processed again.">caching</lit-term>: input tokens are processed once and then reused cheaply, at the cost of storage space. Providers charge much less for cached input than for fresh input, and much less for either than for output.</p>
     <h2>Back to the prologue</h2>
-    <p>In agentic sessions, the large majority of tokens are cached input. Mostly, the model is interpreting a context that you, your files, your tools and its own earlier turns have written. Generating new text is almost a side activity.</p>
+    <p>In agentic sessions, the large majority of tokens are cached input. Mostly, the model is interpreting a context that you, your files, your tools and its own earlier turns have written. Generating new text is almost a side activity. That is the prologue's ratio, dozens or hundreds of tokens read for every one written, seen from the reading side: most of those reads are re-reads, and caching is what makes them cheap.</p>
   </lit-teach>
 
   <lit-explore spins="x-caching-b"></lit-explore>
