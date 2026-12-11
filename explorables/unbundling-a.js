@@ -27,7 +27,7 @@ const ERAS = {
       { tag: 'members-only content needs the service’s software', test: s => s.content === 'svc' && s.client !== 'svc',
         why: 'Members-only content opens only in the service’s own software.' },
       { tag: 'the service’s software logs in only over its own dial-up', test: s => s.client === 'svc' && s.access !== 'svc',
-        why: 'Simplified: in this scenario the service’s software logs in only over its own network.' },
+        why: 'In this simplified scenario, the service’s software logs in only over its own network.' },
     ],
     offBundle: s => s.client !== 'svc' && s.access !== 'svc' && s.content !== 'svc',
   },
@@ -36,7 +36,7 @@ const ERAS = {
     bundle: 'One app, one subscription',
     names: { client: 'Client', access: 'Inference provider', content: 'Model' },
     notes: {
-      client: 'The app is just a client. Clients such as Open WebUI (hosted) or OpenChamber (desktop) speak a common API, so they can talk to many providers. Where the client runs matters: a hosted client like Open WebUI lives on someone’s server, so (in this setup) it has no network path to your laptop; a desktop client does.',
+      client: 'The app is just a client. Clients such as Open WebUI (hosted) or OpenChamber (desktop) speak a common API, so they can talk to many providers. Where the client runs also matters. In this setup, a hosted client like Open WebUI lives on someone’s server and has no network path to your laptop, while a desktop client can reach it directly.',
       access: 'A provider runs the model on its machines. Marketplaces such as OpenRouter resell many providers; a campus service or your own laptop can be a provider too.',
       content: 'Closed models run only where their lab allows, though others may pass requests to the lab’s API. Open-weight models can be downloaded, so many providers (and you) can run the same one, within its license and your hardware.',
     },
@@ -47,15 +47,15 @@ const ERAS = {
     },
     rules: [
       { tag: 'the lab’s app reaches only the lab’s servers', test: s => s.client === 'lab' && s.access !== 'lab',
-        why: 'Simplified: in this scenario the lab’s app connects only to the lab’s servers.' },
+        why: 'In this simplified scenario, the lab’s app connects only to the lab’s servers.' },
       { tag: 'the lab serves only its closed model', test: s => s.access === 'lab' && s.content !== 'closed',
-        why: 'Simplified: in this scenario the lab serves only its own closed model.' },
+        why: 'In this simplified scenario, the lab serves only its own closed model.' },
       { tag: 'closed weights cannot run on your laptop', test: s => s.content === 'closed' && s.access === 'laptop',
         why: 'Closed weights are not handed out, so your laptop cannot host them. (Marketplaces and campus services reach them by passing requests to the lab’s API.)' },
       { tag: 'a large model does not fit a 16 GB laptop', test: s => s.access === 'laptop' && s.content === 'openL',
         why: 'This scenario’s laptop has 16 GB of memory; a large model does not fit.' },
       { tag: 'the hosted client cannot reach your laptop', test: s => s.client === 'owui' && s.access === 'laptop',
-        why: 'Simplified: in this setup the hosted client has no network path to your laptop.' },
+        why: 'In this simplified setup, the hosted client has no network path to your laptop.' },
     ],
     offBundle: s => s.client !== 'lab' && s.access !== 'lab' && s.content !== 'closed',
   },
@@ -80,9 +80,9 @@ class UnbundlingA extends Explorable {
   static prediction = {
     question: 'You leave a lab’s chat app for a different client. Do you have to give up the model you were using?',
     options: [
-      { label: 'Yes: the model comes with the app', correct: false,
+      { label: 'Yes, the model comes with the app', correct: false,
         feedback: 'The app is only the top layer. The same model is usually reachable through an API from other clients, and open-weight models can be run by many providers, including you.' },
-      { label: 'Not necessarily: the layers can be chosen separately', correct: true,
+      { label: 'Not necessarily, because the layers can be chosen separately', correct: true,
         feedback: 'Client, provider and model are separate layers joined by a common API. What limits your mix is mostly who may serve the model (open weights, licenses, API resale) and where it fits.' },
     ],
     after: 'In both eras, read all three layer notes, slide the bundle fully apart and estimate how many mixes work before the count shows; then build a working 2026 stack with no piece from the lab.',
@@ -201,13 +201,13 @@ class UnbundlingA extends Explorable {
     if (loose && !why.length && this.era === '2026' && era.offBundle(s)) this.freed = true;
     const guess = this.est[this.era];
     const count = !loose
-      ? h('div', { class: 'readout' }, h('span', { class: 'big num' }, '1'), h('span', {}, 'working stack: the one the bundle sells you'))
+      ? h('div', { class: 'readout' }, h('span', { class: 'big num' }, '1'), h('span', {}, 'working stack (the one the bundle sells you)'))
       : guess == null ? this.estimateBox(total)
       : h('div', {},
         h('div', { class: 'readout' },
           h('span', { class: 'big num' }, String(working)),
           h('span', {}, `working stacks out of ${total} combinations (simplified rules)`)),
-        h('div', { class: 'muted' }, `You estimated ${guess}: ${guess === working ? 'exactly right' : `off by ${Math.abs(guess - working)}`}.`),
+        h('div', { class: 'muted' }, `You estimated ${guess} (${guess === working ? 'exactly right' : `off by ${Math.abs(guess - working)}`}).`),
         h('div', { class: 'muted' }, `Why the other ${total - working} fail${breakdown(era).reduce((t, [, n]) => t + n, 0) > total - working ? ' (some break more than one rule)' : ''}: `,
           breakdown(era).map(([tag, n]) => `${tag} (${n})`).join('; '), '.'));
     this.readout.replaceChildren(count,
@@ -218,7 +218,7 @@ class UnbundlingA extends Explorable {
 
     const done = this.opened.size + this.unbundled.size + Object.keys(this.est).length + (this.freed ? 1 : 0);
     if (done >= 11) {
-      this.complete('Once the layers come apart, a common API lets you swap client and provider, and open weights (within their license and your hardware) let others host the model, a different freedom from the open protocols that freed the ISP.');
+      this.complete('Once the layers come apart, a common API lets you swap client and provider, and open weights (within their license and your hardware) let others host the model. That depends on weight licensing and hardware rather than the open network protocols that separated ISPs from online services.');
     } else {
       // Name each remaining step, era by era, so nothing hides behind a count.
       const eras = Object.keys(ERAS);
@@ -248,7 +248,7 @@ class UnbundlingA extends Explorable {
     };
     input.addEventListener('keydown', e => { if (e.key === 'Enter') commit(); });
     return h('div', { class: 'estimate' },
-      h('p', { style: { margin: '0 0 0.3rem' } }, `Before the count: the layers now offer ${total} combinations. Roughly how many do you think actually work?`),
+      h('p', { style: { margin: '0 0 0.3rem' } }, `Before the count appears, the layers now offer ${total} combinations. Roughly how many do you think work?`),
       h('div', { class: 'row' }, input, h('button', { type: 'button', 'data-key': 'est-go', onclick: commit }, 'Check my estimate')));
   }
 }

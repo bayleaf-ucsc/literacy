@@ -48,34 +48,34 @@ Sitemap: https://makerspace.example.edu/sitemap.xml` },
 
 const VISITORS = [
   { kind: 'search crawler', who: 'SearchBot', says: 'May I index the pages under /members/?', door: 'robots',
-    right: 'robots.txt answers this: the site asks all crawlers to stay out of /members/. Honoring the request is up to the crawler.',
+    right: 'robots.txt answers this. The site asks all crawlers to stay out of /members/, though honoring the request is up to the crawler.',
     wrong: { llms: 'llms.txt describes the site for models; it does not say where crawlers may go.',
-      openapi: 'openapi.json lists API operations, not crawl permissions.',
-      html: 'The crawler can already reach the page. The question is whether it should, and that answer lives in robots.txt.' } },
+      openapi: 'openapi.json lists API operations rather than crawl permissions.',
+      html: 'The crawler can already reach the page. The question is whether it should, and that answer is in robots.txt.' } },
   { kind: 'student\'s agent', who: 'An agent working for a first-year', says: 'Summarize what this makerspace offers and how to get started.', door: 'llms',
-    right: 'llms.txt is a summary written for a model: a few hundred tokens instead of a page of markup. It is a convention, so only agents that look for it will find it.',
-    wrong: { robots: 'robots.txt says where crawlers may go, not what the place is.',
+    right: 'llms.txt is a summary written for a model, taking a few hundred tokens instead of a page of markup. It is a convention, so only agents that look for it will find it.',
+    wrong: { robots: 'robots.txt says where crawlers may go; it does not describe the makerspace.',
       openapi: 'The API can check availability, but "what is this place" is prose, which is what llms.txt holds.',
       html: 'It would work eventually, but the agent pays for menus, banners and scripts to find a few lines. The next exercise measures how much.' } },
   { kind: 'plain program', who: 'A Discord bot script with no LLM inside', says: 'Every five minutes, check if the laser cutter is free and post it to our club server.', door: 'openapi',
     right: 'openapi.json gives exact endpoints and fields. A plain program can call /equipment/{id}/availability with no model involved.',
     wrong: { robots: 'robots.txt asks crawlers to stay out of some paths; it cannot answer whether a machine is free.',
       llms: 'A program with no model inside can fetch the text but cannot reliably interpret free-form prose. It needs exact paths and fields.',
-      html: 'Scraping the page breaks whenever the design changes, and the page lists hours, not live availability.' } },
+      html: 'Scraping the page breaks whenever the design changes, and the page lists opening hours rather than live availability.' } },
   { kind: 'person', who: 'A transfer student on their phone', says: 'I want to see what the space looks like before I visit.', door: 'html',
     right: 'The HTML page is the door for people: photos, layout, buttons, and (when built well) structure that screen readers can use.',
     wrong: { robots: 'robots.txt is for automated visitors; a person gets nothing from it.',
       llms: 'llms.txt has no photos and is not laid out for people.',
-      openapi: 'A person with a phone wants pictures, not a list of endpoints.' } },
+      openapi: 'A person on a phone wants photos and a readable page rather than a list of API endpoints.' } },
   { kind: 'training crawler', who: 'ExampleTrainingBot, collecting text for an AI company', says: 'May I copy the whole site to train a model?', door: 'robots',
-    right: 'robots.txt says no: "Disallow: /" for this bot. But it is a request, not a lock. Well-behaved crawlers honor it; nothing forces the others to.',
+    right: 'robots.txt refuses this bot with "Disallow: /", but the file is only a request. Well-behaved crawlers honor it, while nothing stops others from ignoring it.',
     wrong: { llms: 'llms.txt invites agents to read the site; it does not grant or refuse permission to collect it.',
       openapi: 'openapi.json describes the API; it says nothing about copying pages.',
       html: 'Pages do not carry crawl permissions. That is robots.txt\'s job, voluntary as it is.' } },
   { kind: 'your agent', who: 'Your own agent, asked to act for you', says: 'Reserve a 3D printer for me on Friday at 2pm.', door: 'openapi',
-    right: 'To act, the agent needs the reservation operation in openapi.json. It may find it by way of llms.txt, if it checks for one. To act for you it needs a credential you grant: usually an API key or a scoped token, not your own password.',
+    right: 'To act, the agent needs the reservation operation in openapi.json, which it may find through llms.txt if it checks for one. Acting on your behalf also requires a credential you grant, usually an API key or a scoped token rather than your own password.',
     wrong: { robots: 'robots.txt only governs crawling; it cannot make a reservation.',
-      llms: 'Close: llms.txt points the way, but reading about reservations is not making one. The agent needs the operation itself.',
+      llms: 'Close. llms.txt points to the API, but reading about reservations cannot submit one. The agent needs the operation in openapi.json.',
       html: 'Clicking through a booking form as a person would is fragile, and handing an agent your password gives it everything you can do. An API key or scoped token limits it to what you allow.' } },
 ];
 
@@ -219,7 +219,7 @@ class PublishingB extends Explorable {
     const msg = h('div', { 'aria-live': 'polite', style: { marginTop: '0.4rem' } });
     const accept = () => {
       ta.readOnly = true; btn.disabled = true;
-      msg.replaceChildren(h('span', { class: 'right' }, 'Added to robots.txt. '), 'A well-behaved archive will now skip /members/. It is still a request: nothing stops a crawler that ignores it.');
+      msg.replaceChildren(h('span', { class: 'right' }, 'Added to robots.txt. '), 'A well-behaved archive will now skip /members/. The rule is still only a request, and nothing stops a crawler that ignores it.');
     };
     const btn = h('button', { type: 'button', class: 'primary', onclick: () => {
       const err = checkRule(ta.value);

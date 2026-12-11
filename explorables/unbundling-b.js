@@ -44,18 +44,18 @@ const CASES = [
     judge(s) {
       if (s.provider === 'lab') return ['no', 'A consumer plan may keep chats, and its settings decide whether they train future models. That is not what the protocol approved.'];
       return ['ok', s.provider === 'laptop' ? 'Nothing leaves the machine. The notes folder now needs the same care as the transcripts.'
-        : 'Zero-retention terms match the protocol: the provider processes the text, then does not keep it. The client may still store history; know where, and who can open it.'];
+        : 'Zero-retention terms match the protocol because the provider processes the text without keeping it. The client may still store chat history, so check where it lives and who can open it.'];
     } },
   { who: 'A first-year with no budget', need: 'Get help outlining an essay, for free.',
     judge(s) {
       if (s.provider === 'market' || s.provider === 'labapi') return ['no', 'This route bills per token. Cheap, but not free.'];
       if (s.provider === 'lab') return ['catch', 'Free tiers exist, often paid for with limits or your data. Look for a stack where nobody bills you.'];
-      return ['ok', s.provider === 'campus' ? 'The campus pays for shared access.' : 'You already own the hardware; the electricity is yours.'];
+      return ['ok', s.provider === 'campus' ? 'The campus pays for shared access.' : 'You already own the hardware and pay only for electricity.'];
     } },
   { who: 'A researcher on a long flight', need: 'Draft a paragraph with no internet connection.',
     judge(s) {
       if (s.provider !== 'laptop') return ['no', 'Every provider but your laptop is on the other side of a network you do not have.'];
-      return ['ok', 'Client, provider and model are all on the tray table.'];
+      return ['ok', 'Client, provider and model all run locally on the laptop.'];
     } },
   { who: 'A new advisor', need: 'Answer questions about this department’s own advising rules.',
     judge(s) {
@@ -93,10 +93,10 @@ class UnbundlingB extends Explorable {
   static prediction = {
     question: 'Now that the layers mix freely, five people bring five needs: privacy, no budget, no internet, local knowledge, hard reasoning. One will work on a plane with no internet; another needs the strongest reasoning on offer. Can one stack serve both of them?',
     options: [
-      { label: 'Yes: put a good model on the laptop and use it for everything', correct: false,
+      { label: 'Yes, put a good model on the laptop and use it for everything', correct: false,
         feedback: 'A laptop stack covers a lot: privacy, cost, offline use, local notes. But what fits on a 16 GB laptop is a small model, the weakest choice for hard reasoning, and the big models that reason best run on servers you cannot reach from a plane. Those two needs pull apart.' },
-      { label: 'No: what runs offline is smaller than what hard reasoning needs', correct: true,
-        feedback: 'Right. Offline means the model is on your device, which means small; the strongest reasoning means a big model on someone\'s servers. One default can still cover several needs, and unbundling is what lets you keep it and still have alternatives.' },
+      { label: 'No, what runs offline is smaller than what hard reasoning needs', correct: true,
+        feedback: 'Right. Working offline requires a model on your device, which limits it to a small one; the strongest reasoning requires a large model on remote servers. One default can still cover several needs, and unbundling lets you keep that default while reaching for alternatives when a task demands it.' },
     ],
     after: 'You staff the help desk. Estimate the fewest stacks that could serve everyone, then hand each of the five people a stack that works for them with no catch.',
   };
@@ -182,7 +182,7 @@ class UnbundlingB extends Explorable {
     this.persist();
     if (this.solved.size === CASES.length) {
       const fewest = this.constructor.FEWEST;
-      this.complete(`You estimated ${this.guess}; the fewest is ${fewest}. A campus service with a big model is a sensible new default that serves four of these five, but it cannot fly; that default is a new bundle of sorts, and being able to swap a layer is what kept the researcher from being stuck with it.`);
+      this.complete(`You estimated ${this.guess}; the fewest is ${fewest}. A campus service with a large model is a sensible default that serves four of these five people, but it does not work offline. That default is a bundle of its own, and being able to swap layers lets the researcher step outside it when needed.`);
     } else this.status();
   }
 

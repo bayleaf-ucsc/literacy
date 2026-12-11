@@ -30,7 +30,7 @@ const JOBS = [
       r('s', 'Small', 's', 1.5e6, 0, 'Routine sorting goes fine, but a few urgent emails written without the usual words land in the wrong queue.'),
       r('m', 'Medium', 'm', 1.5e6, 0, 'Medium also catches the urgent emails written in unusual words.'),
       r('l', 'Large', 'l', 1.5e6, 0, 'Large sorts well too, at twenty times Medium’s money and fifteen times its energy.'),
-      r('none', 'No AI', null, 0, 14, 'Staff sort by hand: reliable, and about 14 hours of someone’s time.'),
+      r('none', 'No AI', null, 0, 14, 'Staff sort by hand reliably, taking about 14 hours of someone’s time.'),
     ],
     standards: [
       { say: 'Staff skim every queue anyway; a misfiled email just gets moved.', ok: ['s', 'm', 'l', 'none'] },
@@ -38,10 +38,10 @@ const JOBS = [
     ] },
   { short: 'code-lab autocomplete', title: 'Autocomplete in the office’s student code lab, all term', who: 'student developers using the lab',
     routes: [
-      r('s', 'Small', 's', 20e6, 0, 'Huge volume, quick suggestions: Small keeps up and costs little.'),
+      r('s', 'Small', 's', 20e6, 0, 'Small keeps up with the high volume of quick suggestions and costs little.'),
       r('m', 'Medium', 'm', 20e6, 0, 'Medium works, at ten times Small’s price across 20 million tokens.'),
       r('l', 'Large', 'l', 20e6, 0, 'Large here would cost more than every other job combined.'),
-      r('none', 'Off', null, 0, 0, 'Autocomplete off: students type and look things up themselves.'),
+      r('none', 'Off', null, 0, 0, 'With autocomplete off, students type and look things up themselves.'),
     ],
     standards: [
       { say: 'We want fast suggestions; we review every line we accept.', ok: ['s', 'm', 'l'] },
@@ -53,17 +53,17 @@ const JOBS = [
       r('m', 'Medium', 'm', 150e3, 0, 'Medium finds the clause. Nobody checked its answer.'),
       r('l', 'Large', 'l', 150e3, 0, 'Large finds it too, at twenty times the price. Nobody checked its answer.'),
       r('check', 'Medium + advocate', 'm', 150e3, 1, 'Medium points to the clause; a tenant advocate confirms it in about an hour.'),
-      r('none', 'Advocate reads it', null, 0, 6, 'A tenant advocate reads the lease: about six hours.'),
+      r('none', 'Advocate reads it', null, 0, 6, 'A tenant advocate reads the lease in about six hours.'),
     ],
     standards: [
       { say: 'Point us to the right clause; we will read it ourselves.', ok: ['m', 'l', 'check', 'none'] },
-      { say: 'A missed deadline costs a home: a person checks every answer.', ok: ['check', 'none'] },
+      { say: 'A missed deadline costs a home, so a person checks every answer.', ok: ['check', 'none'] },
     ] },
   { short: 'test-suite agent', title: 'Agent: fix a failing test suite in a mid-size project', who: 'the student who maintains the project',
     routes: [
       r('s', 'Small', 's', 12e6, 0, 'Small wanders for 12 million tokens and never gets the suite to pass.'),
-      r('m', 'Medium', 'm', 8e6, 0, 'Medium gets there after 8 million tokens of wrong turns: more energy than the whole term’s budget.'),
-      r('l', 'Large', 'l', 3e5, 0, 'Large takes the short path, so here it costs less than Medium: the crossover from the instrument above.'),
+      r('m', 'Medium', 'm', 8e6, 0, 'Medium gets there after 8 million tokens of wrong turns, using more energy than the whole term’s budget.'),
+      r('l', 'Large', 'l', 3e5, 0, 'Large takes the short path and costs less than Medium here, showing the crossover from the instrument above.'),
       r('none', 'Maintainer fixes it', null, 0, 4, 'The maintainer fixes it by hand in about four hours, and knows the code better afterward.'),
     ],
     standards: [
@@ -89,7 +89,7 @@ const JOBS = [
       r('m', 'Medium', 'm', 2e4, 0, 'Medium reads naturally. Nobody fluent has checked it.'),
       r('l', 'Large', 'l', 2e4, 0, 'Large reads naturally too, at twenty times Medium’s price. Nobody fluent has checked it.'),
       r('check', 'Medium + reviewer', 'm', 2e4, 1.5, 'Medium drafts; a fluent resident reviews it in about 90 minutes.'),
-      r('none', 'A person translates', null, 0, 6, 'A fluent speaker translates it: about six hours, paid.'),
+      r('none', 'A person translates', null, 0, 6, 'A fluent speaker translates it in about six hours of paid work.'),
     ],
     standards: [
       { say: 'Readable is enough; we will ask the office about anything unclear.', ok: ['m', 'l', 'check', 'none'] },
@@ -110,8 +110,8 @@ class CostsB extends Explorable {
   static prediction = {
     question: 'Your office runs six AI jobs this term, all on the same medium-sized model, and the bill is over budget. They range from one hard question about local history (a few thousand tokens) to autocomplete in a code lab all term (millions of tokens). Where is most of the money going?',
     options: [
-      { label: 'The hardest jobs, which ask the most of the model', feedback: 'Hardness does not show up on this bill. Every job pays the same price per token, so the bill is price times tokens with one price: the jobs that run the most tokens cost the most. A hard question of a few thousand tokens costs a fraction of a cent.' },
-      { label: 'The jobs that run the most tokens', correct: true, feedback: 'Right. With one price for every job, the bill is just tokens times that price, so volume decides. Routine, high-volume jobs are where to look first: moving them to a small model, or off AI, saves far more than anything you do with the hard ones.' },
+      { label: 'The hardest jobs, which ask the most of the model', feedback: 'Hardness does not show up on this bill. Every job pays the same price per token, so the jobs that run the most tokens cost the most. A hard question of a few thousand tokens costs a fraction of a cent.' },
+      { label: 'The jobs that run the most tokens', correct: true, feedback: 'Right. With one price for every job, the bill is simply tokens times that price, so volume decides. Look at routine, high-volume jobs first, because moving them to a small model or off AI saves far more than changing the hard ones.' },
     ],
     after: 'Estimate the biggest job’s share, then for every job pick the standard you judge the people it affects would set and a route that meets it, and run the term until every job meets its standard within both the money and the energy budget. Prices, energy and the verdicts are simulated.',
   };
@@ -203,7 +203,7 @@ class CostsB extends Explorable {
     this.guess = null;
     this.guessIn = h('input', { type: 'range', min: 0, max: 100, step: 5, value: 30, 'aria-label': 'Your estimate, percent of the bill', 'aria-valuetext': '30 percent',
       oninput: () => { this.guessVal.textContent = `${this.guessIn.value}%`; this.guessIn.setAttribute('aria-valuetext', `${this.guessIn.value} percent`); } });
-    this.guessVal = h('span', { class: 'num' }, '30% (starting point: move it)');
+    this.guessVal = h('span', { class: 'num' }, '30% (starting point; move it)');
     this.guessBtn = h('button', { type: 'button', onclick: () => this.lockGuess() }, 'Lock in my estimate');
     this.guessOut = h('p', { class: 'guess-out', 'aria-live': 'polite' });
 
@@ -312,7 +312,7 @@ class CostsB extends Explorable {
   check() {
     const unset = this.std.filter(k => k == null).length;
     if (unset) {
-      this.result.replaceChildren(h('p', {}, h('strong', {}, 'Not yet: '), `pick what counts as done for ${unset} more job${unset > 1 ? 's' : ''} first: the standard you judge the people it affects would set, not the one the budget prefers.`));
+      this.result.replaceChildren(h('p', {}, h('strong', {}, 'Not yet: '), `pick what counts as done for ${unset} more job${unset > 1 ? 's' : ''} first, choosing the standard you judge the people affected would set rather than what fits the budget.`));
       return;
     }
     this.checks++;
@@ -350,7 +350,7 @@ class CostsB extends Explorable {
         `${usd(usdSum)} and ${kwhSum.toFixed(2)} kWh${hourSum ? `, plus about ${nice(hourSum)} hour${hourSum === 1 ? '' : 's'} of people’s time that no budget meter counts` : ''}. `,
         `Large ran ${jobs(large)}; ${noModelText}. `,
         'You judged those standards for them; asking the people themselves is slower and can be dominated by the confident, which is the Dissent’s worry. ',
-        'This is one simulated office: other standards, set by other people, would make a different plan right.',
+        'This is one simulated office. Different standards set by different people would call for a different plan.',
         this.guess == null ? h('p', { style: 'margin:.4rem 0 0' }, 'One more step: lock in your estimate at the top.') : null));
       this.status();
       this.finish();
@@ -363,7 +363,7 @@ class CostsB extends Explorable {
   finish() {
     if (!this.passed || this.guess == null) return;
     this.result.querySelector('.debrief p')?.remove();
-    this.complete('In this simulated office, enough was what you judged the people each job affects would set: small models for routine bulk work, a large one only where it took the short path and the standard allowed a model, and search over community sources, a person’s check, or no AI where those met the standard better.');
+    this.complete('In this simulated office, “enough” depended on the standard you judged the affected people would set. Small models fit routine bulk work, a large model paid off only where it took a shorter path and met the standard, and archive search, human review, or no AI fit where those served the standard better.');
   }
 }
 

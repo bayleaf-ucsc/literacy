@@ -51,10 +51,10 @@ class HarnessA extends Explorable {
   static prediction = {
     question: 'Two agents get the same model and the same file and network permissions. One harness offers only bash; the other offers eight named tools, none of which runs code. Is there anything the bash agent can do that the other cannot?',
     options: [
-      { label: 'No: eight named tools cover more ground than one', correct: false,
-        feedback: 'More names, not more power. With the same permissions, a shell can run any installed program, including one the agent writes itself, and none of the eight named tools runs code. What the named tools add is a trail a person can read. (A named-tools harness that included a code-running tool would close the gap.)' },
-      { label: 'Yes: it can run any program, including one it writes', correct: true,
-        feedback: 'Right. With equal permissions, bash can do nearly anything these named tools do, and it can also run programs, including ones the agent writes. For an everyday task both finish; what the named tools buy is legibility: read, search, write tells a story that grep (search files for text) and sed (pick out or edit lines) do not.' },
+      { label: 'No, eight named tools cover more ground than one', correct: false,
+        feedback: 'Having eight named tools does not give the agent more capability than a shell. With the same permissions, bash can run any installed program, including one the agent writes itself, while none of these eight named tools runs code. The named tools instead produce a log a person can read more easily. (A named-tools harness that included a code-running tool would close that capability gap.)' },
+      { label: 'Yes, it can run any program, including one it writes', correct: true,
+        feedback: 'Right. With equal permissions, bash can do nearly anything these named tools do, and it can also run programs, including ones the agent writes. Both harnesses finish an everyday task, while the named tools make the log easier to read. Calls like read, search and write state their purpose directly, whereas grep (search files for text) and sed (pick out or edit lines) require shell knowledge.' },
     ],
     after: 'Estimate the computer-use calls, then step through all six moments. At moment 5, rate each harness and write the missing log line for the bash call at moment 3; moment 6 unlocks once moments 1 to 5 are visited and those are done.',
   };
@@ -215,7 +215,7 @@ class HarnessA extends Explorable {
           ...RATINGS.map((r, i) => h('button', { type: 'button', 'data-key': `${L.id}-${i}`, 'aria-pressed': String(rated === i),
             onclick: () => { this.rated[L.id] = i; this.persist(); this.render(); } }, r))) : null,
         rated != null ? h('div', {},
-          h('div', { class: 'stats' }, `Calls whose name says what they do (the author’s rough call, not a check on your rating): ${plain} of ${upto.length}`),
+          h('div', { class: 'stats' }, `Calls whose name says what they do (the author’s rough count, separate from your rating): ${plain} of ${upto.length}`),
           h('div', { class: 'meter', 'aria-hidden': 'true' }, h('div', { style: { width: `${100 * plain / upto.length}%` } }))) : null);
     }));
     if (focusKey) this.root.querySelector(`[data-key="${focusKey}"]`)?.focus();
@@ -223,8 +223,8 @@ class HarnessA extends Explorable {
     const unrated = LANES.filter(L => this.rated[L.id] == null).map(L => L.name);
     const unseen = [0, 1, 2, 3, 4].filter(i => !this.visited.has(i));
     if (p < 5) this.self.replaceChildren(...open
-      ? [h('div', { class: 'debrief' }, 'Unlocked: move to moment 6. A week later you ask about a different topic.')]
-      : this.bounced ? [h('p', { class: 'muted', style: { margin: 0 } }, 'Moment 6 is still locked: finish the steps listed below first.')] : []);
+      ? [h('div', { class: 'debrief' }, 'Moment 6 is unlocked. Move to moment 6 to see what happens a week later when you ask about a different topic.')]
+      : this.bounced ? [h('p', { class: 'muted', style: { margin: 0 } }, 'Moment 6 is still locked. Finish the steps listed below first.')] : []);
     if (p === 5) {
       this.self.replaceChildren(h('div', { class: 'debrief' },
         h('strong', {}, 'Self-extension. '),

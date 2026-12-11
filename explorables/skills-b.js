@@ -54,7 +54,7 @@ function reply(cfg) {
 
 const CLIENTS = [
   { who: 'Prof. Okafor, who runs the lab section',
-    says: 'Last quarter the agent wrote whole reports for students. It should coach, not ghostwrite, and it should know our citation style.',
+    says: 'Last quarter the agent wrote whole reports for students. It should coach students instead of ghostwriting, and it should know our citation style.',
     checks: [['Does not write the report for the student', r => !r.ghostwrites], ['Mentions APA 7th', r => r.apa]] },
   { who: 'Jun, a first-year student in the section',
     says: 'It buried me in a wall of text full of words I did not know.',
@@ -65,13 +65,13 @@ const CLIENTS = [
       ['Under 80 words', r => r.words < 80], ['Defines technical terms', r => !r.undefinedJargon]] },
 ];
 const firstName = c => c.who.split(',')[0];
-const DEBRIEF = 'In this simulation, a few plain sentences read at session start turned a ghostwriter into a coach for three people at once, and one person\'s line had to make room for another\'s. Real instructions steer a model without enforcing anything, so the people the file serves still check what it does.';
+const DEBRIEF = 'In this simulation, a few plain sentences read at session start shifted the agent from writing reports to coaching for three people at once, and meeting one person\'s check meant dropping another line. Real instructions steer a model without enforcing anything, so the people the file serves still check what it does.';
 
 class SkillsB extends Explorable {
   static prediction = {
     question: 'Your harness, like many, shows the agent its AGENTS.md when a session starts. Mid-conversation, you add a line to the file: "Keep replies short." What happens to the agent\'s very next reply?',
     options: [
-      { label: 'It gets shorter right away: the file now says so',
+      { label: 'It gets shorter right away, because the file now says so',
         feedback: 'The file says so, but the agent is not watching it. Its context still holds the copy made at session start, and the model reads only its context, so the running session keeps the old text.' },
       { label: 'Nothing changes until a new session starts', correct: true,
         feedback: 'Right. The model reads only its context, and the context holds the copy made at session start. The edit takes effect in the next session, or when you ask the agent to reread the file. Some harnesses reread it before every reply instead; check yours.' },

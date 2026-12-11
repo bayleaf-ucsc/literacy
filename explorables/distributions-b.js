@@ -12,10 +12,10 @@ const ROUNDS = [
     predicted: true,
     note: 'Nothing in the context settles this, so the spread is wide. Any single answer here is mostly an accident of sampling.' },
   { ctx: 'The capital of France is', cands: [[' Paris', .86], [' a', .05], [' the', .03], [' located', .02], ['anything else', .04]],
-    note: 'Peaked, but not 100%: " a" (as in "a city of...") is a grammatical way to go on. The model scores continuations, not facts.' },
+    note: 'The model scores likely continuations; " a" (as in "a city of...") is a grammatical way to go on, so " Paris" stays below 100%.' },
   { ctx: 'Review: "Cold food, but the staff were lovely." Positive, negative, or mixed? Answer:', cands: [[' mixed', .55], [' positive', .24], [' negative', .18], ['anything else', .03]],
     decision: true,
-    note: 'Used as a decision model, these scores are the product: read them directly, no prose sampled. They are next-token scores, not a calibrated chance that the review is mixed; that would need checking against labeled examples. Still, they show the runner-up that a bare "mixed" hides.' },
+    note: 'Used as a decision model, you read these scores directly without sampling prose. Next-token scores are uncalibrated (estimating the actual chance that the review is mixed would require checking against labeled examples), yet they still show the runner-up that a bare "mixed" hides.' },
 ];
 
 const pct = x => `${Math.round(100 * x)}%`;
@@ -37,9 +37,9 @@ class DistributionsB extends Explorable {
     question: 'A model trained only on lots of web text (no chatbot training yet) reads "My favorite color is". How much probability does it put on its single most likely next word?',
     options: [
       { label: 'Most of it, over 70%', correct: false,
-        feedback: 'Millions of different people wrote that phrase online and finished it differently, so a model of web text spreads its probability across many colors, with the top one well under half. Chatbots can be more peaked: later training pushes them toward one favorite answer, a habit you will meet in this act.' },
+        feedback: 'Millions of people wrote that phrase online and finished it differently, so a model of web text spreads its probability across many colors, leaving the top one well under half. Chatbots can be more peaked because later training pushes them toward one favorite answer, a habit you will meet in this act.' },
       { label: 'Well under half', correct: true,
-        feedback: 'Right. Millions of different people wrote that phrase online and finished it differently, so a model of web text spreads its probability across many colors. The toy model below follows the same idea, with illustrative numbers. A chat reply hides this either way: it shows one pick, not the spread.' },
+        feedback: 'Right. Millions of people wrote that phrase online and finished it differently, so a model of web text spreads its probability across many colors. The toy model below follows the same idea with illustrative numbers. Either way, a chat reply hides the spread by showing only a single pick.' },
     ],
     after: 'Be the model for four contexts: write the word you would put next, spread your weight across the candidates, lock it in and compare. Once, after a lock-in, also draw a simulated sample at low and at high temperature.',
   };
@@ -56,7 +56,7 @@ class DistributionsB extends Explorable {
   static literacies = {
     read: 'You read each context for how much it settles about what comes next.',
     write: 'You write your own next word for each context, then see where the toy model puts it.',
-    count: 'You estimate a probability for each candidate before the toy model\'s numbers are revealed, then see how much of your weight you share with it (a comparison, not a grade).',
+    count: 'You estimate a probability for each candidate before the toy model\'s numbers are revealed, then see how much of your weight overlaps with it (for comparison only).',
   };
 
   static css = `
@@ -157,12 +157,12 @@ class DistributionsB extends Explorable {
         h('div', { class: 'label' }, `Context ${s.i + 1} of ${ROUNDS.length}`,
           r.decision ? ': a decision' : r.predicted ? ': the one you predicted' : ''),
         r.decision ? h('p', { class: 'muted', style: { margin: '0 0 0.5rem', fontSize: '0.85rem' } },
-          'Read this one as a decision model would (see the decision-models aside above): only the scores for a fixed set of labels matter.') : null,
+          'Read this one as a decision model would (see the decision-models aside above), where only the scores for a fixed set of labels matter.') : null,
         h('p', { class: 'ctx', style: { margin: '0 0 0.75rem' } }, r.ctx, ' ', h('span', { class: 'slot' }, '?')),
         h('label', { class: 'row mine', style: { marginBottom: '0.75rem' } }, h('span', {}, 'You write next:'), word),
         h('div', { class: 'label' }, 'You are the model: how likely is each next token?'),
         h('p', { class: 'muted', style: { margin: '0 0 0.5rem', fontSize: '0.85rem' } },
-          'Sliders set relative weights, not percentages: each share beside a slider is its weight scaled so all the shares add up to 100%. Lower the others to make one dominate. "anything else" lumps together every other token in the vocabulary.'),
+          'Sliders set relative weights. Each percentage beside a slider is its weight scaled so all the shares add up to 100%; lower the others to make one dominate. "anything else" lumps together every other token in the vocabulary.'),
         alloc,
         h('div', { class: 'row', style: { marginTop: '0.75rem' } }, lock, hint)),
       reveal);
@@ -175,8 +175,8 @@ class DistributionsB extends Explorable {
     const word = s.locked[s.i].word;
     const wj = r.cands.slice(0, -1).findIndex(([t]) => t.trim().toLowerCase() === word.toLowerCase().replace(/[.,!?"]+$/, ''));
     const yours = wj >= 0
-      ? `You wrote "${word}": the toy model gives it ${pct(model[wj])}.`
-      : `You wrote "${word}": in this toy model it is folded into "anything else" (${pct(model.at(-1))} together).`;
+      ? `You wrote "${word}", which the toy model gives ${pct(model[wj])}.`
+      : `You wrote "${word}", which this toy model folds into "anything else" (${pct(model.at(-1))} together).`;
     const last = s.locked.length === ROUNDS.length;
     host.replaceChildren(h('div', { class: 'stack' },
       h('div', { class: 'card' },
@@ -191,10 +191,10 @@ class DistributionsB extends Explorable {
           h('span', { class: 'num' }, `${pct(mine[j])} / ${pct(p)}`)])),
         h('p', { style: { margin: '0.6rem 0 0' } }, h('strong', {}, `Comparison: you share ${pct(overlap)} of your weight with the toy model. `), r.note),
         h('p', { class: 'muted', style: { margin: '0.4rem 0 0', fontSize: '0.85rem' } },
-          'Shared weight is where the two bar sets overlap: for each token take the smaller of your share and the model\'s, then add them up. 100% would mean identical spreads.'),
-        r.predicted ? h('p', { style: { margin: '0.4rem 0 0' } }, `This is the context you predicted: its top word, "${top.trim()}", gets ${pct(model[topJ])}.`) : null,
+          'Shared weight measures where the two bar sets overlap. For each token, take the smaller of your share and the model\'s, then add them up (100% means identical spreads).'),
+        r.predicted ? h('p', { style: { margin: '0.4rem 0 0' } }, `This is the context you predicted. Its top word, "${top.trim()}", gets ${pct(model[topJ])}.`) : null,
         h('p', { style: { margin: '0.4rem 0 0' } }, yours, ' Your word is one pick, like one word of a chat reply.'),
-        h('p', { class: 'muted', style: { margin: '0.4rem 0 0', fontSize: '0.85rem' } }, 'Toy numbers, illustrative only. Disagreeing with them is not an error: they are not a gold standard.')),
+        h('p', { class: 'muted', style: { margin: '0.4rem 0 0', fontSize: '0.85rem' } }, 'These numbers are illustrative only, so disagreeing with them is fine.')),
       h('div', { class: 'shown' },
         r.decision ? [h('strong', {}, 'A decision model reads off: '), r.cands.slice(0, -1).map(([t, p]) => `${t.trim()} ${pct(p)}`).join(', '),
              `. The other ${pct(r.cands.at(-1)[1])} fell outside the three labels and is usually set aside before the scores are compared.`]

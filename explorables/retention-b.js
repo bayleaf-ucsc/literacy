@@ -40,7 +40,7 @@ const CASES = [
     why: {
       you: 'History is on, so the chat is in your sidebar.',
       app: 'The company runs the app and stores your history.',
-      provider: 'Same company: app and model come as one bundle.',
+      provider: 'Same company; the app and model come as one bundle.',
       training: 'You didn\'t opt out, so the student\'s essay may become training data. That is authorship neither of you intended.',
       flight: 'Plain text the whole way.',
     },
@@ -51,10 +51,10 @@ const CASES = [
     later: ['you', 'app'], flight: true,
     why: {
       you: 'The app keeps your document for you.',
-      app: 'ZDR binds the provider, not the app. The app\'s database still holds the essay.',
-      provider: 'ZDR: processed in memory, only metadata kept.',
+      app: 'ZDR applies only to the provider. The app\'s database still holds the essay.',
+      provider: 'Under ZDR, the text is processed in memory and only metadata is kept.',
       training: 'The provider kept nothing and the app\'s terms forbid it. (Terms can change; stored copies can be re-purposed.)',
-      flight: 'Both the app and the provider handled plain text. ZDR is about storage, not sight.',
+      flight: 'Both the app and the provider handled plain text. ZDR restricts storage afterward, while leaving the text readable in flight.',
     },
   },
   {
@@ -64,7 +64,7 @@ const CASES = [
     why: {
       you: 'Your history is saved.',
       app: 'The BayLeaf administrator can read the stored history database. Chat is ZDR at the inference layer only.',
-      provider: 'Requests go to ZDR endpoints: no prompt or completion kept, only request metadata.',
+      provider: 'Requests go to ZDR endpoints, where no prompt or completion is kept, only request metadata.',
       training: 'ZDR providers keep nothing to train on.',
       flight: 'The message is plain text on the Chat server and at the provider while it is answered.',
     },
@@ -75,20 +75,20 @@ const CASES = [
     later: ['you'], flight: true,
     why: {
       you: 'Your own tool saved a transcript locally.',
-      app: 'The API stores no prompt or completion content and has request logging off: only metadata such as model, token counts and time.',
+      app: 'The API stores no prompt or completion content and has request logging off, keeping only metadata such as model, token counts and time.',
       provider: 'ZDR.',
       training: 'Nothing kept anywhere to train on.',
-      flight: 'Yes, in principle. This is a strong zero-operator-access posture: the API stores no prompt or completion content and turns off content logging and caching, so the operator has no standing access to what you wrote (only request metadata, such as model, token counts and times). It is not a guarantee: an operator with deploy rights could ship a build that logs, and no attestation would stop it. The provider also computes on plain text.',
+      flight: 'Yes, in principle. This is a strong zero-operator-access posture. The API stores no prompt or completion content and turns off content logging and caching, so the operator has no standing access to what you wrote (only request metadata, such as model, token counts and times). That posture is not a hardware guarantee; an operator with deploy rights could ship a build that logs, and no attestation would stop it. The provider also computes on plain text.',
     },
   },
   {
     title: 'BayLeaf API, Sealed lane',
-    setup: 'The same tool, using Sealed: before sending, it checks the enclave\'s attestation and encrypts the request to that enclave (run by Tinfoil).',
+    setup: 'The same tool, using Sealed. Before sending, it checks the enclave\'s attestation and encrypts the request to that enclave (run by Tinfoil).',
     later: ['you'], flight: false,
     why: {
       you: 'Your own transcript, as before.',
       app: 'BayLeaf carried only ciphertext. It never held a readable copy to keep.',
-      provider: 'Decrypted only inside the attested enclave. Attestation shows which code runs there; that this code keeps nothing rests on reviewing it, not on attestation alone.',
+      provider: 'Decrypted only inside the attested enclave. Attestation shows which code runs there, while confirming that the code keeps nothing still requires reviewing it.',
       training: 'Nothing kept to train on.',
       flight: 'No, as far as the enclave hardware and attestation hold. BayLeaf relays ciphertext it cannot decrypt, and the enclave\'s operator has no technical means to read inside it.',
     },
@@ -120,9 +120,9 @@ class RetentionB extends Explorable {
     question: 'The BayLeaf API has two lanes. Neither keeps prompt or completion content. Could BayLeaf\'s operator read your message while it passes through?',
     options: [
       { label: 'Plaintext lane: yes, in principle. Sealed lane: no.', correct: true,
-        feedback: 'You saw the pattern with ZDR and ZOA. The plaintext lane is a posture: nothing is logged, but an operator with deploy rights could ship a build that logs. Sealed encrypts to an attested enclave, so BayLeaf carries only ciphertext.' },
-      { label: 'Neither: nothing is kept, so nobody can read it', correct: false,
-        feedback: 'Keeping nothing is about later. The plaintext lane handles readable text in flight, and only an operator\'s choice not to log protects it. Sealed is different: BayLeaf carries ciphertext it cannot decrypt.' },
+        feedback: 'You saw the pattern with ZDR and ZOA. The plaintext lane relies on an operational posture where nothing is logged, so an operator with deploy rights could still ship a build that logs. Sealed encrypts to an attested enclave, so BayLeaf carries only ciphertext.' },
+      { label: 'Neither; nothing is kept, so nobody can read it', correct: false,
+        feedback: 'Keeping nothing governs what remains afterward. The plaintext lane still handles readable text in flight, protected only by the operator\'s choice not to log. With Sealed, BayLeaf carries ciphertext it cannot decrypt.' },
     ],
     after: 'Now the same distinction on six real-world setups, including BayLeaf\'s: guess the in-flight count, make your call on each card before revealing it, then write a note to the student about what you will do.',
   };
@@ -181,7 +181,7 @@ class RetentionB extends Explorable {
     this.summary = h('div');
     this.tell = h('div');
     root.append(
-      h('p', { class: 'story' }, 'You are a TA with a student\'s personal essay, about their family. You want help drafting kind, specific feedback. The student has not been asked. ', h('span', { class: 'muted' }, 'Before deciding anything, trace where the essay would go: same message, six setups. All scenarios are simplified.')),
+      h('p', { class: 'story' }, 'You are a TA with a student\'s personal essay, about their family. You want help drafting kind, specific feedback. The student has not been asked. ', h('span', { class: 'muted' }, 'Before deciding anything, trace where the essay would go across six setups for the same message. All scenarios are simplified.')),
       this.guessBox, this.cardNav, this.body, this.summary, this.tell);
     // A restored note step should not pull focus (and the page) down to itself on load.
     this.restoring = true;
@@ -256,7 +256,7 @@ class RetentionB extends Explorable {
         after = {
           ask: 'Accurate, and asked before anything was sent. The student\'s answer, including no, decides.',
           deid: 'Accurate. Removing names helps, but a personal essay about a family can still identify its author, and removing details does not make it yours to share.',
-          used: 'Accurate, but this is disclosure after the fact, not consent: the student could not say no.',
+          used: 'Accurate, though telling the student afterward does not give them a chance to consent or say no.',
         }[r];
         if (!c.flight) after += ' The "no one" in flight holds only as far as the hardware, attestation or your own device hold.';
       }
@@ -363,9 +363,9 @@ class RetentionB extends Explorable {
         h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Setup'), h('th', { scope: 'col' }, 'Readable 30 days later by'), h('th', { scope: 'col' }, 'Readable in flight by others?'))),
         h('tbody', {}, CASES.map(c => h('tr', {},
           h('th', { scope: 'row' }, c.title), h('td', { class: c.later.length > 1 ? 'yes' : 'no' }, others(c)), h('td', { class: c.flight ? 'yes' : 'no' }, c.flight ? 'yes' : 'no')))))),
-      h('p', { class: 'debrief' }, `${guessLine} Look at the last three rows: identical 30 days later. What separates them is who could have chosen to look while it passed through.`));
+      h('p', { class: 'debrief' }, `${guessLine} The last three rows are identical 30 days later. They differ only in who could have chosen to look while the essay passed through.`));
     if (!this.told) { this.steps(list); return; }
-    this.complete(guessLine + ' Retention is about later and access is about now: in these six setups, ZDR empties the provider\'s part of the 30-day column but not the in-flight one, only Sealed and your own laptop also empty the in-flight one (as far as the hardware and attestation hold), any app that keeps history holds a readable copy regardless, and none of them decides whether the essay was yours to send.');
+    this.complete(guessLine + ' Retention governs what stays stored, while access governs who can read a message in flight. In these six setups, ZDR clears the provider\'s part of the 30-day column without clearing the in-flight column, and only Sealed and your own laptop also clear the in-flight column (as far as the hardware and attestation hold). Any app that keeps history holds a readable copy regardless, and no technical setup decides whether the essay was yours to send.');
   }
 }
 

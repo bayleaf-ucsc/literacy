@@ -16,15 +16,15 @@ const STOPS = [
   { name: 'A vendor’s chat app', where: 'their cloud',
     read: 'The vendor’s systems and, under its policies, its staff. Chats may be kept and, depending on settings, used for training.',
     cost: '$0 to about $20 a month (illustrative), plus your data.',
-    model: 'Frontier models, fast. Their choice: they can swap the model or change the terms at any time.',
+    model: 'Fast frontier models, chosen by the vendor. They can swap the model or change the terms at any time.',
     upkeep: 'Theirs, entirely.',
     endings: [
       { label: 'Tell them how to sign up', text: 'They make their own account. The vendor is their provider, under terms neither of you set, and you operate nothing.' },
       { label: 'Let them use your account', text: 'They would see your chat history and you theirs, under one set of terms, and most services forbid it. Lending an account is not the same as providing a service.' },
     ] },
   { name: 'A ZDR API, through a client you pick', where: 'a provider’s cloud',
-    read: 'Processed in passing under zero data retention (ZDR): the provider contracts not to keep your text or train on it. A contract, not a lock, and request metadata is still kept.',
-    cost: 'Pay per token: cents per task (illustrative).',
+    read: 'Processed in passing under zero data retention (ZDR), meaning the provider agrees by contract not to store your text or train on it. Enforcement rests on that contract, and request metadata is still kept.',
+    cost: 'Pay per token, typically cents per task (illustrative).',
     model: 'Many of the same frontier models, and you choose which one. Features, tools and versions can differ from the vendor’s own app.',
     upkeep: 'Mostly theirs; you choose and configure the client.',
     delta: { read: 'gained', cost: 'changed', model: 'gained', upkeep: 'more on you' },
@@ -39,42 +39,42 @@ const STOPS = [
   { name: 'BayLeaf Sealed', where: 'an attested Tinfoil enclave (Tinfoil runs models on sealed hardware that proves which code it runs), relayed by BayLeaf',
     read: 'Encrypted in your page to the enclave. BayLeaf relays ciphertext it cannot read; you check the enclave’s attestation instead of trusting a promise. You still trust BayLeaf’s page code, your browser and your device.',
     cost: 'Covered for campus users in this setup (illustrative); someone still pays for the chips.',
-    model: 'Large open-weight models only: the ones the enclave provider hosts.',
+    model: 'Large open-weight models only, limited to what the enclave provider hosts.',
     upkeep: 'BayLeaf and Tinfoil.',
     delta: { read: 'gained', cost: 'changed', model: 'gave up', upkeep: 'same' },
     q: { options: [
-      { label: 'A promise became a lock, for fewer model choices: BayLeaf carries what it cannot open', correct: true, feedback: 'Yes. The request is encrypted to the enclave before it leaves your page. You trust BayLeaf’s page code and the attestation, not anyone’s restraint. The price: only the open-weight models the enclave hosts.' },
-      { label: 'Campus now reads your prompts instead of the vendor', feedback: 'Sealed is built so BayLeaf cannot read: the page encrypts the request to an attested enclave, and BayLeaf only relays ciphertext. That is the point of the step.' },
+      { label: 'BayLeaf carries ciphertext it cannot open, in exchange for fewer model choices', correct: true, feedback: 'Yes. The request is encrypted to the enclave before it leaves your page, so you rely on BayLeaf’s page code and the enclave’s attestation. The trade-off is a smaller menu limited to the open-weight models the enclave hosts.' },
+      { label: 'Campus now reads your prompts instead of the vendor', feedback: 'Sealed is built so BayLeaf cannot read your prompts. The page encrypts each request to an attested enclave, and BayLeaf only relays ciphertext.' },
     ] },
     endings: [
       { label: 'Point them to Sealed', text: 'If they are eligible, they use it the same way you do, and BayLeaf relays ciphertext for them too. You operate nothing; BayLeaf and Tinfoil do.' },
       { label: 'Let them use your sign-in', text: 'Their requests would arrive as yours, under your eligibility and limits. Encryption still keeps BayLeaf from reading them, but you now answer for their use.' },
     ] },
   { name: 'A localhost server on your laptop', where: 'your machine (oMLX, Ollama, LM Studio)',
-    read: 'You, your operating system and other software on your machine. Nobody else, unless the server logs it or forwards it: a localhost server sends prompts wherever it is configured to.',
+    read: 'You, your operating system and other software on your machine. Nobody else sees it unless the server logs or forwards prompts, since a localhost server sends traffic wherever it is configured to.',
     cost: 'Electricity, and a laptop you already own.',
     est: true,
-    model: 'Whatever fits your memory: roughly 8B to 30B on a 16 to 64 GB laptop. Slower. It changes when you update it.',
-    upkeep: 'Yours: install the server, download weights, update, keep the laptop awake.',
+    model: 'Whatever fits your memory, roughly 8B to 30B on a 16 to 64 GB laptop. It runs slower and changes only when you update it.',
+    upkeep: 'Yours. You install the server, download weights, handle updates and keep the laptop awake.',
     delta: { read: 'depends', cost: 'gained', model: 'gave up', upkeep: 'more on you' },
     q: { options: [
       { label: 'You gave up the biggest models and took on the upkeep', correct: true, feedback: 'Yes. Your prompts can stay on your machine if the server is set up that way, and the model changes only when you update it. In return the model is what your memory holds, and keeping it running is your job. Whether that beats an attested enclave depends on whom you are guarding against.' },
       { label: 'The model’s maker can now see your prompts, since it is their model', feedback: 'Weights are a file of numbers; they do not phone home. What could leak is whatever your server software logs or sends, and checking that is now your job.' },
     ] },
     endings: [
-      { label: 'Help them set up their own server', text: 'They install a server on their own machine, if it is up to it. You share a recipe, not a service: you operate nothing for them.' },
+      { label: 'Help them set up their own server', text: 'They install a server on their own machine if their hardware can handle it. You only share setup instructions and operate nothing for them.' },
       SERVE_LAPTOP,
     ] },
   { name: 'In your browser tab', where: 'this page, on your graphics chip (Transformers.js, WebGPU)',
-    read: 'If the page is written to keep it local: you, your browser, its extensions and your operating system. The page’s code can change when you reload it; Pouch’s content policy limits where the loaded code can connect.',
+    read: 'If the page is written to keep prompts local, only you, your browser, its extensions and your operating system see them. The page’s code can change when you reload it, though Pouch’s content policy limits where the loaded code can connect.',
     cost: 'Battery, and a one-time model download.',
     model: 'Small models, roughly 1B to 4B, chosen by the page. Fine for short, focused tasks.',
-    upkeep: 'Nearly none for you: open the tab. Whoever publishes the page maintains it, and can change it.',
+    upkeep: 'Nearly none for you beyond opening the tab. Whoever publishes the page maintains it and can change it.',
     delta: { read: 'depends', cost: 'same', model: 'gave up', upkeep: 'gained' },
     q: { options: [
       { label: 'Nothing to install, but only small models fit in a tab', correct: true, feedback: 'Yes. No install at all, and the tab’s small memory share you met in the checker is the price. You also trust whoever serves the page, each time it loads.' },
-      { label: 'A browser model is more capable, because it is newer', feedback: 'Newness is not size. As the checker showed, a tab gets only part of your device’s memory: good for short tasks, not the hardest ones.' },
-    ], note: 'Home still has a landlord here: whoever serves the page can change its code, and so your model, the next time you load it. Only a copy of the page you keep yourself puts that choice back in your hands.' },
+      { label: 'A browser model is more capable, because it is newer', feedback: 'Newness does not change memory limits. As the checker showed, a tab gets only part of your device’s memory, which fits short tasks better than demanding ones.' },
+    ], note: 'Even in a browser tab, whoever serves the page can change its code and your model the next time you load it. Keeping your own copy of the page is what puts that choice in your hands.' },
     endings: [
       { label: 'Send them the page', text: 'They open it and run their own copy in their own browser. You operate nothing for them, but the page’s publisher still decides what code loads each time it opens, and their device has to be up to it.' },
       SERVE_LAPTOP,
@@ -88,8 +88,8 @@ class HomeB extends Explorable {
   static prediction = {
     question: 'The checker showed what fits on your device and whom each route trusts. As you move a request from a vendor’s app toward your own browser tab, what happens to the work of keeping it all running?',
     options: [
-      { label: 'It grows: the upkeep becomes yours', correct: true, feedback: 'Right. Control tends to rise as you move home, and so does the work: updates, breakage and choosing models are now your job, and the biggest models drop away. Some steps cost more money, some less. The ledger at each stop shows the trade.' },
-      { label: 'It shrinks: no account, no subscription, no vendor', feedback: 'You do drop the account and the vendor, and that is real control. But the vendor was doing the upkeep: updates, breakage and choosing models are now yours, and what fits is smaller than the frontier. The ledger at each stop shows what each step trades.' },
+      { label: 'It grows, because the upkeep becomes yours', correct: true, feedback: 'Right. Control tends to rise as you move closer to home, and so does the work. Updates, breakage and choosing models become your job, and the biggest models drop away. Some steps cost more money and some cost less; the ledger at each stop shows the trade.' },
+      { label: 'It shrinks, with no account, subscription or vendor', feedback: 'You drop the account and the vendor, which gives you real control, but the vendor was also doing the upkeep. Updates, breakage and choosing models become your job, and what fits locally is smaller than the frontier. The ledger at each stop shows what each step trades.' },
     ],
     after: 'Move a request toward home one stop at a time, naming what each step traded, and stop wherever it is enough for you. There, say why, estimate an hour of laptop electricity if you have not yet, decide what to do for a colleague or classmate who wants your setup, and draft them a note that covers all three points (costs and model sizes are illustrative; Pouch is experimental).',
   };
@@ -243,7 +243,7 @@ class HomeB extends Explorable {
       ? h('div', { class: 'row' }, input, h('span', {}, 'cents'), h('button', { type: 'button', onclick: lock }, 'Check'))
       : h('p', { style: 'margin:.3rem 0 0' }, h('strong', {}, `About ${actual} cents. `),
         `50 W for an hour is 0.05 kWh, times $0.30. You said ${this.estimate}${Math.abs(this.estimate - actual) <= actual * 0.05 ? ', exactly' : Math.abs(this.estimate - actual) <= 1 ? ', close' : ''}. `,
-        h('span', { class: 'muted' }, `A $20 monthly plan buys about ${Math.round(2000 / actual).toLocaleString()} such hours, though not the same service: it brings bigger models and someone else’s upkeep. The laptop itself is the real cost.`));
+        h('span', { class: 'muted' }, `A $20 monthly plan buys about ${Math.round(2000 / actual).toLocaleString()} such hours of electricity, though it is a different service with bigger models and someone else’s upkeep. The laptop itself is the main cost.`));
     return h('div', { class: 'est' },
       h('div', {}, h('strong', {}, 'Estimate: '), lead || '', 'a laptop draws roughly 50 W while it generates. At about $0.30 per kWh (rough), what does an hour of generating cost?'),
       body);
@@ -350,7 +350,7 @@ class HomeB extends Explorable {
     if (this.stop == null || this.ending == null || this.estimate == null) return;
     if (this.answers.slice(1, this.stop + 1).some(a => a == null)) return;
     if (words(this.reason) < 6 || words(this.note) < 5 || this.ticks.some(t => !t)) return;
-    this.complete('Each step toward home traded capability or convenience for control, and you chose where it was enough. Where you stopped, you said who could read a request, who could change the model and who keeps it running: what anyone you share it with is owed.');
+    this.complete('Each step toward home traded capability or convenience for control, and you chose where to stop. You also stated who can read a request, who can change the model, and who keeps it running, which is the baseline information anyone you share a setup with needs.');
   }
 }
 

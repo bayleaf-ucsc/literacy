@@ -17,7 +17,7 @@ const HOPS = [
 const SETTINGS = [
   ['ordinary', 'Ordinary', 'The provider handles plain text and keeps copies under its own terms. Content is already kept.'],
   ['zdr', 'ZDR', 'A promise, backed by contract and configuration. The provider still handles plain text, so a policy change or a logging build could start keeping it.'],
-  ['zoa', 'ZOA', 'Architecture, shown here as one implementation: content is decrypted only inside attested hardware. Attestation proves which code runs, not that the code is private. A build that logs would measure differently, so a client that checks against code it has approved would refuse to send to it.'],
+  ['zoa', 'ZOA', 'Hardware architecture, shown here in one form. Content is decrypted only inside attested hardware. Attestation proves which code is running, though confirming that the code keeps nothing still requires reviewing it. A build that logs would produce a different measurement, so a client checking against approved code would refuse to send to it.'],
 ];
 
 const TIMES = [['while answering', 0], ['1 day later', 1], ['1 week later', 7], ['1 year later', 365]];
@@ -38,7 +38,7 @@ function path(setting, history) {
     ordinary: {
       client: history
         ? { ...clientKeeps, text: 'The client saves your conversation on its servers, unencrypted, so you can come back to it. Whoever administers that database can read it, until you delete it. (Some clients encrypt history with a key only you hold; this one does not.)' }
-        : { s: 'sees', keep: 0, text: 'This client keeps no history: it passes your message along in plain text and forgets it.' },
+        : { s: 'sees', keep: 0, text: 'This client keeps no history. It passes your message along in plain text and discards it.' },
       gateway: { s: 'sees', keep: 0, text: 'The provider\'s front door receives your message in plain text, scans it (abuse filters) and counts tokens for billing.' },
       host: { s: 'sees', keep: 0, text: 'GPUs compute on your message in plain text. Staff with access to these machines could, in principle, inspect it.' },
       logs: { s: 'keeps', keep: 30, text: 'A copy of prompt and reply is logged, here for 30 days of abuse review (an illustrative window; some terms keep longer). Retained data can leak, be subpoenaed, or be read by staff.' },
@@ -46,20 +46,20 @@ function path(setting, history) {
     },
     zdr: {
       client: history
-        ? { ...clientKeeps, text: 'ZDR binds the provider, not the client. This client still saves your history unencrypted, so its administrator can read it. BayLeaf Chat works this way: ZDR at the inference layer only.' }
+        ? { ...clientKeeps, text: 'ZDR applies only to the provider. This client still saves your history unencrypted, so its administrator can read it. BayLeaf Chat works this way, with ZDR at the inference layer only.' }
         : { s: 'sees', keep: 0, text: 'This client passes your message on in plain text without saving it.' },
       gateway: { s: 'sees', keep: 0, text: 'Still receives plain text, and may still scan it as it passes. Keeps only metadata: model, token counts, timestamps.' },
-      host: { s: 'sees', keep: 0, text: 'Still computes on plain text. ZDR is about storage, not about who can see your message while it is being answered.' },
+      host: { s: 'sees', keep: 0, text: 'Still computes on plain text. ZDR covers only what is stored afterward; the provider can still see your message while answering it.' },
       logs: { s: 'meta', keep: 0, text: 'Metadata only. No prompt or completion content is written down, so stored content cannot leak later. The metadata itself (which model, when, how many tokens, often which account) is kept, and can be sensitive.' },
       train: { s: 'none', keep: 0, text: 'No content was kept, so there is no stored copy to train on.' },
     },
     zoa: {
       client: history
-        ? { ...clientKeeps, text: 'This client decrypts your history and stores it readably, so the ZOA boundary stops here: whoever runs this client\'s database can read this copy. (A client could instead store history encrypted with a key only you hold; this one does not.)' }
+        ? { ...clientKeeps, text: 'This client decrypts your history and stores it readably, so the ZOA boundary stops here and whoever runs this client\'s database can read this copy. (A client could instead store history encrypted with a key only you hold; this one does not.)' }
         : { s: 'cipher', keep: 0, text: 'The client encrypted on your device and keeps nothing server-side, so it only ever relays ciphertext.' },
       gateway: { s: 'cipher', keep: 0, text: 'Carries ciphertext it cannot decrypt (BayLeaf Sealed works this way). It can still see metadata such as size and timing.' },
       host: { s: 'enclave', keep: 0, text: 'Decrypts only inside the attested enclave. The operator has no technical means to read memory there, as far as the hardware\'s guarantees hold.' },
-      logs: { s: 'meta', keep: 0, text: 'Nothing readable to log: the operator never held the plain text. Metadata such as size and timing is still visible and can be kept.' },
+      logs: { s: 'meta', keep: 0, text: 'Nothing readable can be logged, because the operator never held the plain text. Metadata such as size and timing is still visible and can be kept.' },
       train: { s: 'none', keep: 0, text: 'Nothing to train on.' },
     },
   };
@@ -86,7 +86,7 @@ const NOTICE = [
   { id: 'b', options: [
     ['our administrator can read your saved history', null],
     ['nobody can read your saved history', 'The client keeps that history in plain text, and whoever runs its database can read it.'],
-    ['your saved history falls under the same promise', 'ZDR binds the providers, not the client. The history sits outside it.'],
+    ['your saved history falls under the same promise', 'ZDR applies only to the model providers. The client\'s saved history sits outside that promise.'],
   ] },
 ];
 
@@ -100,10 +100,10 @@ class RetentionA extends Explorable {
   static prediction = {
     question: 'A model provider promises zero data retention (ZDR). While the model is answering your message, could the provider\'s staff read it?',
     options: [
-      { label: 'No: ZDR means nobody sees it', correct: false,
-        feedback: 'ZDR is a retention promise: nothing is stored. Your message still arrives in plain text and is computed on in plain text, so the provider could scan it in flight, or quietly start keeping it.' },
-      { label: 'Yes: it still passes through their systems readably', correct: true,
-        feedback: 'ZDR is about what is kept, not what is seen. Only zero operator access (ZOA) designs remove the operator\'s means to read content in flight.' },
+      { label: 'No; ZDR means nobody sees it', correct: false,
+        feedback: 'ZDR is a retention promise that nothing is stored. Your message still arrives in plain text and is computed on in plain text, so the provider could scan it in flight, or quietly start keeping it.' },
+      { label: 'Yes; it still passes through their systems readably', correct: true,
+        feedback: 'ZDR covers only what is kept afterward. Removing the operator\'s means to read content in flight requires a zero operator access (ZOA) design.' },
     ],
     after: 'Follow one message through six hops: make the estimate; read all six hops, including the ones marked "changed" while ZDR and then ZOA is selected; scrub time to a week or later; flip the client history switch; then publish an honest privacy notice.',
   };
@@ -188,7 +188,7 @@ class RetentionA extends Explorable {
       this.detail,
       h('div', { class: 'readout' }, this.copies, this.rule),
       this.notice,
-      h('p', { class: 'muted', style: { fontSize: '0.8rem', margin: '0.5rem 0 0' } }, 'Simplified and illustrative: real retention windows and settings vary by provider and product.'),
+      h('p', { class: 'muted', style: { fontSize: '0.8rem', margin: '0.5rem 0 0' } }, 'Simplified and illustrative. Real retention windows and settings vary by provider and product.'),
     );
     this.renderEst();
     this.renderNotice();
@@ -222,7 +222,7 @@ class RetentionA extends Explorable {
       this.persist();
       sels.forEach(s => { s.disabled = true; });
       btn.disabled = true;
-      msg.replaceChildren(h('span', { class: 'ok' }, 'Honest. '), 'This is close to how BayLeaf Chat has to describe itself: ZDR at the inference layer only, history the administrator can read. A fuller notice would also say the providers see your messages in flight.');
+      msg.replaceChildren(h('span', { class: 'ok' }, 'Honest. '), 'This is close to how BayLeaf Chat describes itself, with ZDR at the inference layer only and saved history that the administrator can read. A fuller notice would also say the providers see your messages in flight.');
       this.update();
     };
     const btn = h('button', { type: 'button', class: 'primary', onclick: check }, 'Publish notice');

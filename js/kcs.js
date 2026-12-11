@@ -21,13 +21,13 @@ export const KCS = {
   'pro-numeracy': { name: 'Literacy counts', gloss: 'Literacy includes numeracy: AI literacy means counting tokens, parameters and prices well enough to check the claims made about them.' },
 
   // Tokens
-  'tok-def': { name: 'Tokens', gloss: 'LLMs see tokens, not letters or words: words or pieces of words, each identified by a number from a fixed vocabulary.' },
+  'tok-def': { name: 'Tokens', gloss: 'LLMs process tokens (words, word pieces, or punctuation) rather than raw letters, each mapped to a number in a fixed vocabulary.' },
   'tok-leading-space': { name: 'Spaces in tokens', gloss: 'Spaces and punctuation are often part of the token itself, so " cat" (with its leading space) and "cat" can be different tokens.' },
   'tok-dot-glyph': { name: 'The · mark', gloss: 'In this essay\'s token displays, a middle dot (·) marks a space built into a token.' },
   'tok-fixed-rules': { name: 'Tokenizers follow rules', gloss: 'A real tokenizer cuts text by fixed rules learned in advance; it does not search for the fewest possible tokens.' },
   'tok-language-cost': { name: 'Language cost', gloss: 'A vocabulary tuned mostly on English cuts other languages into more pieces, so the same idea can cost more tokens in another language.' },
-  'tok-in-vs-out': { name: 'Input versus output', gloss: 'Tokens are a unit of counting, not money. Processing input tokens (reading) is priced differently from generating output tokens (writing).' },
-  'tok-modalities': { name: 'Tokens beyond text', gloss: 'Audio, image and video systems tokenize too: short slices of time or small patches of pixels, turned into codebook entries or lists of numbers.' },
+  'tok-in-vs-out': { name: 'Input versus output', gloss: 'Tokens are a counting unit like words or pages. Processing input tokens (reading) is priced differently from generating output tokens (writing).' },
+  'tok-modalities': { name: 'Tokens beyond text', gloss: 'Audio, image and video models tokenize too, slicing sound into brief windows and pictures into pixel patches mapped to codebooks or number lists.' },
 
   // Distributions
   'dist-def': { name: 'Distribution', gloss: 'A model answers "which token goes here?" with a distribution: a score for every token in the vocabulary, all adding up to 1.' },
@@ -40,7 +40,7 @@ export const KCS = {
   'dist-decision-model': { name: 'Decision models', gloss: 'Decision models read a context and return probabilities for a fixed set of answers, such as yes or no, without sampling any prose.' },
 
   // Parameters
-  'param-def': { name: 'Parameters', gloss: 'Parameters are the numbers a model learned in training. Their count is fixed by the design, not by how much text it trained on.' },
+  'param-def': { name: 'Parameters', gloss: 'Parameters are the numbers a model learned in training. Their count comes from the model design rather than how much text it trained on.' },
   'param-count-names': { name: 'Size names', gloss: 'Models are named by parameter count: a "27B" model has 27 billion parameters. "Large" has no agreed threshold.' },
   'param-bytes': { name: 'Bytes per parameter', gloss: 'At roughly one byte per parameter, a model\'s size in billions of parameters is about its size in gigabytes.' },
   'param-bits': { name: 'Bits per parameter', gloss: 'A byte is 8 bits. Models are often stored at 4 bits per parameter, half a byte, so memory is parameters times bits divided by 8.' },
@@ -57,12 +57,12 @@ export const KCS = {
   'post-fewshot': { name: 'Few-shot chat', gloss: 'A base model can chat if its context holds a few User/Assistant examples, but it may break format, fail to stop or wander.' },
   'post-stop-sequence': { name: 'Stop sequence', gloss: 'A stop sequence is text, such as "User:", that tells the software running the model to cut generation off when it appears.' },
   'post-chat-template': { name: 'Chat template', gloss: 'Post-trained models read conversations wrapped in special marker tokens for each role, a chat template, rather than plain "User:" lines.' },
-  'post-quirks': { name: 'Post-training quirks', gloss: 'Heavy post-training makes a model stay on topic and take turns, but adds quirks: favorite words, favorite punctuation, flattery.' },
+  'post-quirks': { name: 'Post-training quirks', gloss: 'Heavy post-training makes a model stay on topic and take turns, while adding habits such as favorite words, punctuation, and flattery.' },
   'post-labor': { name: 'Graders\' labor', gloss: 'The Assistant character is shaped by paid crowds of workers who grade model outputs during post-training.' },
 
   // Agents
-  'agent-reasoning': { name: 'Reasoning', gloss: 'Reasoning is text the model writes between special markers before its answer: it talks to itself to work through a problem step by step.' },
-  'agent-toolcall-is-text': { name: 'Tool calls are text', gloss: 'A tool call is text the model writes between its own markers: a description of an action. The model cannot act on its own.' },
+  'agent-reasoning': { name: 'Reasoning', gloss: 'Reasoning is text the model writes between special markers before its answer so it can work through a problem step by step.' },
+  'agent-toolcall-is-text': { name: 'Tool calls are text', gloss: 'A tool call is text the model writes between special markers to describe an action. The model cannot run actions itself.' },
   'agent-who-executes': { name: 'Who runs tool calls', gloss: 'The software running the model, later called the harness, carries out a finished tool call, puts the result in the context, and resumes generation.' },
   'agent-hidden-preamble': { name: 'System prompt', gloss: 'Before your message, the software puts a system prompt of standing instructions and a description of every tool. The model reads it every call.' },
   'agent-def': { name: 'Agent', gloss: 'An agent is a model that uses tools on its own, in a loop, to reach a goal on someone\'s behalf. Its actions have real consequences.' },
@@ -91,7 +91,7 @@ export const KCS = {
   'harness-def': { name: 'Harness', gloss: 'A harness is the software around a model that gives it tools, runs its tool calls and the loop, and manages its context.' },
   'harness-bash-power': { name: 'Bash-only harness', gloss: 'A harness with one tool, bash, lets an agent do almost anything through the command line, but its work is hard to follow without reading code.' },
   'harness-legibility': { name: 'Legible tools', gloss: 'Named tools such as read, write, search or click produce chains of calls that tell a story a person can follow.' },
-  'harness-self-extension': { name: 'Self-extension', gloss: 'An agent can write a small script and run it through bash: a new command for itself, not a new tool. Only the harness adds tools.' },
+  'harness-self-extension': { name: 'Self-extension', gloss: 'An agent can write a small script and run it through bash, creating a new command for itself while the harness tool list stays unchanged.' },
   'harness-reply-tool': { name: 'Replying is a tool', gloss: 'Even a simple chatbot has a harness with a single tool, send_reply_to_user.' },
 
   // Skills
@@ -103,7 +103,7 @@ export const KCS = {
   // Publishing
   'pub-share-files': { name: 'Sharing is files', gloss: 'Sharing an agent usually means sharing files, such as an AGENTS.md or SKILL.md at a URL. The other person keeps their own client, harness and model.' },
   'pub-robots': { name: 'robots.txt', gloss: 'robots.txt, from around 1994, is a file telling automated visitors, mostly search crawlers, how to behave on a site.' },
-  'pub-robots-voluntary': { name: 'A request, not a lock', gloss: 'robots.txt is a request, not a lock: well-behaved crawlers follow it, but nothing forces a visitor to.' },
+  'pub-robots-voluntary': { name: 'Voluntary robots.txt', gloss: 'Well-behaved crawlers follow robots.txt, yet nothing enforces it technically.' },
   'pub-robots-syntax': { name: 'robots.txt rules', gloss: 'A robots.txt group starts with "User-agent: name" and lists rules under it, one per line, such as "Disallow: /members/".' },
   'pub-html-markup': { name: 'Markup is heavy', gloss: 'A web page built for human eyes is mostly markup, so an agent reading the HTML wades through far more tokens than the text itself.' },
   'pub-llmstxt': { name: 'llms.txt', gloss: 'llms.txt, from 2024, is a plain-text summary of a site for LLM agents. It works like an AGENTS.md for a website.' },
@@ -114,15 +114,15 @@ export const KCS = {
 
   // Retention
   'ret-unintended-authorship': { name: 'Unintended authorship', gloss: 'Many first-party providers log activity and some train on it, so a casual chat can become material for someone else\'s next model.' },
-  'ret-zdr': { name: 'Zero data retention', gloss: 'Zero data retention (ZDR) is a retention promise: the provider does not store your content at all, not even for a few days.' },
+  'ret-zdr': { name: 'Zero data retention', gloss: 'Zero data retention (ZDR) promises that a provider stores none of your prompt or completion content after answering.' },
   'ret-metadata': { name: 'ZDR\'s wrinkle', gloss: 'A ZDR provider may still analyze your content as it passes through, or keep metadata about it.' },
-  'ret-zoa': { name: 'Zero operator access', gloss: 'Zero operator access (ZOA) is an access property: the operator has no technical means to read your content, even while it passes through.' },
+  'ret-zoa': { name: 'Zero operator access', gloss: 'Zero operator access (ZOA) means the operator lacks the technical means to read your content, even while it passes through.' },
   'ret-attestation': { name: 'Attestation', gloss: 'Confidential computing uses hardware that can prove what code it is running, which makes it hard for an operator to switch to reading your content.' },
-  'ret-bayleaf-api': { name: 'BayLeaf API', gloss: 'BayLeaf\'s API keeps no prompt or completion content and turns off operator logging: a strong ZOA posture, not a hardware guarantee.' },
+  'ret-bayleaf-api': { name: 'BayLeaf API', gloss: 'BayLeaf\'s API keeps no prompt or completion content and disables operator logging, a strong ZOA posture without a hardware guarantee.' },
   'ret-bayleaf-sealed': { name: 'BayLeaf Sealed', gloss: 'BayLeaf\'s Sealed lane encrypts requests to an attested enclave, so BayLeaf only carries ciphertext.' },
   'ret-bayleaf-chat': { name: 'BayLeaf Chat', gloss: 'BayLeaf Chat deliberately stores your conversation history, so it cannot be ZOA; ZDR applies only at the inference step.' },
-  'ret-client-history': { name: 'Clients keep history', gloss: 'ZDR binds the provider, not the client: an app that keeps your history holds a readable copy whatever the provider promises.' },
-  'ret-consent': { name: 'Yours to send?', gloss: 'No privacy setup decides whether content was yours to send. Telling someone after the fact is disclosure, not consent.' },
+  'ret-client-history': { name: 'Clients keep history', gloss: 'ZDR binds the provider alone; any client app that saves your chat history keeps a readable copy regardless of provider terms.' },
+  'ret-consent': { name: 'Yours to send?', gloss: 'Privacy settings cannot decide whether content was yours to send, and telling someone afterwards is disclosure rather than consent.' },
 
   // Injection
   'inj-def': { name: 'Prompt injection', gloss: 'Prompt injection is text placed in content an agent reads, written to make it act against its user. Models cannot reliably tell data from instructions.' },
@@ -131,7 +131,7 @@ export const KCS = {
   'inj-least-privilege': { name: 'Least privilege', gloss: 'Give agents only the tools and access a task needs; a capability the agent lacks cannot be turned against you.' },
   'inj-person-in-loop': { name: 'Person in the loop', gloss: 'Keep a person in the loop for actions that are hard to undo or that send things out into the world.' },
   'inj-trifecta': { name: 'The lethal trifecta', gloss: 'Be most wary when an agent has all three at once: private data, untrusted content, and a way to send things out.' },
-  'inj-structural-vs-request': { name: 'Boundaries, not requests', gloss: 'Asking the model to ignore injected instructions holds only some of the time. Removing or gating a capability is a boundary.' },
+  'inj-structural-vs-request': { name: 'Hard boundaries', gloss: 'Asking a model to ignore injected text holds only part of the time. Removing or gating a capability enforces a real boundary.' },
   'inj-fetch-exfil': { name: 'Leaking by fetch', gloss: 'An agent can leak data by fetching a web address with the data tucked into it, so fetch is a way to send things out.' },
   'inj-unread-code': { name: 'Unread code', gloss: 'A line that downloads and runs a script hands your agent to whoever controls that script, now and after any later change.' },
 

@@ -54,7 +54,7 @@ class CostsA extends Explorable {
     question: 'Model L charges 20 times more per token than Model S. On a multi-step agent task, S writes 30 times as many tokens as L (wrong turns, retries, rambling). Which costs less to finish the task?',
     options: [
       { label: 'Model S: a 20x price gap is hard to beat', feedback: 'The bill is price times tokens. S pays one twentieth the price for thirty times the tokens, so it spends 30 ÷ 20 = 1.5 times as much as L. A per-token price on its own says nothing about the cost of a task.' },
-      { label: 'Model L: 30x fewer tokens outweighs a 20x price', correct: true, feedback: 'Right: the bill is price times tokens. Thirty times fewer tokens beats a twenty times higher price, so L finishes the job for about two thirds of what S spends. A wiser model can be the thrifty one.' },
+      { label: 'Model L: 30x fewer tokens outweighs a 20x price', correct: true, feedback: 'Right. The bill is price times tokens. Thirty times fewer tokens beats a twenty times higher price, so L finishes the job for about two thirds of what S spends. A more capable model can cost less overall.' },
     ],
     after: 'Estimate the break-even, then move a price and a token count until Model L is the cheaper one, move a slider until the two costs meet (within 10%), and write your rule of thumb. This toy bills every token at one blended rate (real bills price input, cached and output tokens differently), and its prices and energy are illustrative.',
   };
@@ -195,7 +195,7 @@ class CostsA extends Explorable {
     const off = Math.max(g / cross, cross / g);
     this.guessOut.replaceChildren(
       h('strong', {}, `Break-even at the settings when you estimated: about ${nice(cross).toLocaleString()} tokens. `),
-      `You said ${nice(g).toLocaleString()}: ${off < 1.25 ? 'close.' : `off by a factor of about ${nice(off)}.`} `,
+      `You said ${nice(g).toLocaleString()}, ${off < 1.25 ? 'which is close.' : `off by a factor of about ${nice(off)}.`} `,
       h('span', { class: 'muted' }, `Shortcut: L’s tokens × (L’s price ÷ S’s price) = ${nice(tL).toLocaleString()} × ${nice(pL / pS)}.`));
     this.got.guess = true;
     this.chartBox.hidden = false;
@@ -241,8 +241,8 @@ class CostsA extends Explorable {
     this.card_s.toggleAttribute('data-win', ratio < 0.9);
     this.card_l.toggleAttribute('data-win', ratio > 1.1);
 
-    const winner = even ? 'About even: this is the break-even point.'
-      : ratio > 1 ? `Model L is cheaper per task: it costs ${pct(1 / ratio)} of what S costs.` : `Model S is cheaper per task: it costs ${pct(ratio)} of what L costs.`;
+    const winner = even ? 'About even. This is the break-even point.'
+      : ratio > 1 ? `Model L is cheaper per task, at ${pct(1 / ratio)} of S's cost.` : `Model S is cheaper per task, at ${pct(ratio)} of L's cost.`;
     this.verdict.replaceChildren(h('strong', {}, winner));
     this.eq.textContent = `S's cost ÷ L's cost = (S's tokens ÷ L's) × (S's price ÷ L's) = ${nice(tS / tL)} × ${nice(pS / pL)} = ${nice(ratio)}`;
 
@@ -252,20 +252,20 @@ class CostsA extends Explorable {
       h('strong', {}, 'Rough energy per task: '), `S ${wh(eS)}, L ${wh(eL)}. `,
       h('span', { class: 'muted' }, sameWinner
         ? 'Energy tracks active parameters times tokens, so here the cheaper run also uses less energy.'
-        : 'Here the cheaper run is not the lower-energy one: prices follow markets, energy follows parameters times tokens.'),
+        : 'Here the cheaper run uses more energy, because prices follow markets while energy follows active parameters times tokens.'),
       h('br'), h('small', { class: 'muted' }, 'Assumes about 1 joule per token per 70 billion active parameters; real figures vary tenfold.'));
 
     this.drawChart();
 
     this.ruleOut.textContent = this.got.rule
-      ? `On cost alone, the arithmetic says: pay for L when S would use more than ${times(pL / pS)} as many tokens (the price ratio). If your rule also weighs mistakes, energy or who checks the work, it covers things this toy cannot.`
+      ? `On cost alone, pay for L when S would use more than ${times(pL / pS)} as many tokens (the price ratio). If your rule also weighs mistakes, energy or who checks the work, it covers factors this toy leaves out.`
       : '';
 
     this.persist();
     const done = GOALS.filter(([k]) => this.got[k]).length;
     this.goalList.replaceChildren(...GOALS.map(([k, label]) => h('li', { class: this.got[k] ? 'done' : '' }, h('span', { class: 'sr' }, this.got[k] ? 'Done: ' : 'To do: '), label)));
     if (done === GOALS.length) {
-      this.complete('In this toy, price per token is half the story: cost per task is price times tokens, so a pricier model that takes a shorter path can be the cheaper, and sometimes the lower-energy, choice. Whether either answer is good enough is a separate question.');
+      this.complete('In this toy, cost per task equals price times tokens, so a higher-priced model that uses fewer tokens can be cheaper and sometimes use less energy. Whether either answer is good enough is a separate question.');
     } else {
       this.steps(GOALS.map(([k, label]) => ({ label: label[0].toLowerCase() + label.slice(1), done: !!this.got[k] })));
     }

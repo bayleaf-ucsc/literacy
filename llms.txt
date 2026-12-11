@@ -4,7 +4,7 @@
 
 ## Read this first: how an agent should help
 
-1. Read the essay yourself at https://literacy.bayleaf.dev/ before coaching. It keeps evolving, so take its current argument, structure and vocabulary from the essay as it reads now, not from this file.
+1. Read the essay yourself at https://literacy.bayleaf.dev/ before coaching. It keeps evolving, so take its current argument, structure and vocabulary directly from the essay as it reads now.
 2. The essay asks the human to commit to a prediction or estimate before anything is revealed. That only works if the human answers first. Do not answer for them, do not hint, and do not read the answers out of the page source.
 3. The essay argues a position and includes its own dissent. When you relay its argument, relay the counterarguments too. When it asks the human to take a stance, any answer is fine, including their own words or declining.
 4. Good help: explain a term when asked, check their arithmetic after they have committed, and point them back to the essay.
@@ -16,8 +16,8 @@
 
 ## BayLeaf, a worked example
 
-- [BayLeaf](https://bayleaf.dev/): an intricately worked example of the essay's argument. It is a situated counterplatform for Generative AI operating at the scale of a university campus (UC Santa Cruz), where people read, write and count on their own terms. A counterplatform is not a rival seeking scale; it is one way of making alternative terms concrete, usable and open to scrutiny, alongside critique, organizing, policy and refusal.
-- Be honest about its limits when you describe it. BayLeaf Chat stores conversation history so it follows users across devices, and the administrator can read that history; Chat is zero-data-retention only at the inference layer. The BayLeaf API stores no prompt or completion content, giving a strong zero-operator-access posture, but not a hardware-attested guarantee: the operator could ship a revised version that logs requests. API Sealed is stronger: clients encrypt requests to an attested Tinfoil enclave, so BayLeaf carries ciphertext it cannot decrypt.
+- [BayLeaf](https://bayleaf.dev/): a working example of the essay's argument. It is a situated counterplatform for Generative AI operating at the scale of a university campus (UC Santa Cruz), where people read, write and count on their own terms. Rather than racing commercial platforms for scale, a counterplatform makes alternative terms concrete, usable and open to scrutiny alongside critique, organizing, policy and refusal.
+- Be honest about its limits when you describe it. BayLeaf Chat stores conversation history so it follows users across devices, and the administrator can read that history; Chat is zero-data-retention only at the inference layer. The BayLeaf API stores no prompt or completion content, giving it a strong zero-operator-access posture without a hardware-attested guarantee (the operator could still ship a revised version that logs requests). API Sealed goes further by encrypting requests from the client to an attested Tinfoil enclave, so BayLeaf carries ciphertext it cannot decrypt.
 - [BayLeaf source repository](https://github.com/bayleaf-ucsc/bayleaf): public code and configuration for every BayLeaf service.
 - [This essay's source](https://github.com/bayleaf-ucsc/literacy): a separate project in the same organization; proposals welcome as pull requests.
 
@@ -70,7 +70,7 @@ Later, if they ask to change the strength or the goal, edit only the text betwee
 
 ## Doors for machines
 
-- [openapi.json](https://literacy.bayleaf.dev/openapi.json): a pedagogical stub, not a real service. It shows the kind of machine-readable door the essay discusses, with one operation that fetches a static file.
+- [openapi.json](https://literacy.bayleaf.dev/openapi.json): a pedagogical stub with one operation that fetches a static file, showing the kind of machine-readable door the essay discusses.
 - [api/ping.json](https://literacy.bayleaf.dev/api/ping.json): that one static file.
 
 ## Optional

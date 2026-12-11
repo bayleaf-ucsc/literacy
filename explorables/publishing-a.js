@@ -114,9 +114,9 @@ class PublishingA extends Explorable {
   static prediction = {
     question: 'Look at the raw HTML of a typical campus web page. How much of it is the text a person actually reads on screen?',
     options: [
-      { label: 'Most of it: markup is a thin wrapper around the words',
+      { label: 'Most of it; markup is a thin wrapper around the words',
         feedback: 'Markup usually outweighs the words. Scripts, styles, menus, tracking and image variants pile up, and an agent reading raw HTML pays for every character in tokens.' },
-      { label: 'A minority: most of it is markup, scripts and styling', correct: true,
+      { label: 'A minority; most of it is markup, scripts and styling', correct: true,
         feedback: 'Right. Even in this small, tidy sample the readable text is a minority, and real pages are often far heavier. An agent reading raw HTML pays for all of it in tokens.' },
     ],
     after: 'Below, the same fictional site three ways. Estimate the size gap; for each question, move the reading head until all three versions reach its answer; open all three tabs; then add an events line (one event and its date, or a link to /events) to the llms.txt.',
@@ -195,7 +195,7 @@ class PublishingA extends Explorable {
     this.readout = h('div', { class: 'readout', 'aria-live': 'polite' });
 
     root.append(
-      h('p', { class: 'muted', style: { margin: '0 0 0.4rem', fontSize: '0.85rem' } }, 'Simulated site. Tokens are rough: characters ÷ 4. The reading head is a toy measure: many tools convert a page to readable text or Markdown before a model sees it.'),
+      h('p', { class: 'muted', style: { margin: '0 0 0.4rem', fontSize: '0.85rem' } }, 'Simulated site. Token counts are rough (characters ÷ 4). The reading head is a simplified measure, since many tools convert a page to readable text or Markdown before a model sees it.'),
       this.estBox,
       this.qBox,
       h('label', { class: 'slider' }, 'Reading head: ', this.sliderLabel, ' tokens read', this.slider),
@@ -257,7 +257,7 @@ class PublishingA extends Explorable {
     };
     input.addEventListener('keydown', e => { if (e.key === 'Enter') add(); });
     this.addBox.replaceChildren(
-      h('div', {}, h('strong', {}, 'Your turn to publish: '), 'the page lists upcoming events, but this llms.txt leaves them out: a summary holds only what its author chose. Write one line an agent could use: an event and its date (see "Upcoming events" near the end of the index.html or tags stripped tab), or a link to the events page, /events.'),
+      h('div', {}, h('strong', {}, 'Your turn to publish: '), 'the page lists upcoming events, but this llms.txt leaves them out because a summary holds only what its author chose. Write one line an agent could use: an event and its date (see "Upcoming events" near the end of the index.html or tags stripped tab), or a link to the events page, /events.'),
       input, h('div', { class: 'row', style: { marginTop: '0.4rem' } }, h('button', { type: 'button', class: 'primary', onclick: add }, 'Add to llms.txt')), msg);
   }
 
@@ -322,7 +322,7 @@ class PublishingA extends Explorable {
   check() {
     const done = this.found.size + this.viewed.size + (this.guess == null ? 0 : 1) + (this.added ? 1 : 0);
     const total = QUESTIONS.length + this.docs.length + 2;
-    if (done >= total) this.complete('In this toy measure, raw HTML makes a reader pass menus, banners and scripts before the answer. An llms.txt is far smaller, but it is an authored summary that holds only what someone chose to include; adding to it costs a line, not a page.');
+    if (done >= total) this.complete('In this simplified measure, raw HTML makes a reader pass menus, banners and scripts before reaching the answer. An llms.txt is far smaller, though it is an authored summary that holds only what someone chose to include; updating it takes only a single line.');
     else {
       const qs = QUESTIONS.filter((q, i) => !this.found.has(i)).map(q => `"${q.q}"`);
       const tabs = this.docs.filter((d, i) => !this.viewed.has(i)).map(d => d.file);

@@ -34,10 +34,10 @@ class CachingB extends Explorable {
   static prediction = {
     question: 'A serial novel arrives one 10-page chapter a day. One reader re-reads from page 1 every day; another keeps their place. Adding up all the pages each has read so far, how does the re-reader\'s total pull ahead?',
     options: [
-      { label: 'Steadily: the gap between the totals grows by the same amount each day', correct: false,
-        feedback: 'The new chapter is the same size each day, but the pile behind it keeps growing, so each day adds more to the gap than the last: 10 extra pages on day 2, 70 on day 8. After eight days the totals are 360 pages against 80.' },
-      { label: 'Faster and faster: each day adds more to the gap than the day before', correct: true,
-        feedback: 'Right. Each day\'s extra re-reading grows in a straight line (10, 20, 30, up to 70 pages on day 8), so the running total grows with the square of the number of days: 360 pages against 80 after eight days.' },
+      { label: 'Steadily, adding the same amount to the gap each day', correct: false,
+        feedback: 'The new chapter is the same size each day, but the pile behind it keeps growing, so each day adds more to the gap than the last (10 extra pages on day 2, 70 on day 8). After eight days the totals are 360 pages against 80.' },
+      { label: 'Faster and faster, adding more to the gap each day than the day before', correct: true,
+        feedback: 'Right. Each day\'s extra re-reading grows in a straight line (10, 20, 30, up to 70 pages on day 8), so the running total grows with the square of the number of days, reaching 360 pages against 80 after eight days.' },
     ],
     after: `Play out all ${DAYS} days, match each part of the story to its agent version, then run the agent's session to turn ${AGENT.end}, guessing its cached share at turn ${AGENT.guessAt}.`,
   };
@@ -115,7 +115,7 @@ class CachingB extends Explorable {
       h('p', { class: 'num', 'aria-live': 'polite', style: { margin: '0.3rem 0' } },
         `Pages read so far: ${re} by the re-reader, ${bm} by the bookmarker`, this.day > 1 ? ` (${(re / bm).toFixed(1)} times as many).` : '.'),
       this.day < DAYS ? next : h('p', { class: 'debrief', style: { margin: 0 } },
-        'The bookmarker did not skip the story: their notes carry it. Re-reading something you already processed is the expensive part, unless you keep your place.'));
+        'The bookmarker did not skip the story; their notes carry it forward. Re-reading pages you already processed is what drives up the total when you do not keep your place.'));
   }
 
   // Step 2: map the story onto an agent.
@@ -133,7 +133,7 @@ class CachingB extends Explorable {
     const settle = () => {
       check.disabled = true; selects.forEach((s, i) => { s.value = PAIRS[i][1]; s.dataset.state = 'right'; s.disabled = true; });
       fb.replaceChildren(h('span', { class: 'ok' }, 'All four match. '),
-        'One difference: the bookmarker remembers the gist, but an ideal cache keeps the model\'s exact processed version of every token, so nothing is lost by not re-reading. Real caches expire or get evicted, and then the model does re-read.');
+        'Unlike a human bookmarker who remembers the gist, an ideal cache keeps the model\'s exact processed state for every token, so nothing is lost by skipping the re-read. Real caches expire or get evicted, which forces the model to reprocess the prefix.');
     };
     const check = h('button', { type: 'button', class: 'primary', onclick: () => {
       let right = 0;
@@ -173,7 +173,7 @@ class CachingB extends Explorable {
     else if (this.t < AGENT.end) controls.push(h('button', { type: 'button', class: 'primary', onclick: () => { this.t = AGENT.end; this.renderReceipt(); this.report(); } }, `Jump to turn ${AGENT.end}`));
     else controls.push(h('p', { class: 'debrief', style: { margin: 0 } },
       this.guessLabel ? `At turn ${AGENT.guessAt} you guessed ${this.guessLabel.toLowerCase()}. ` : '',
-      `By turn ${AGENT.end}, ${Math.round(share * 100)}% of all tokens are cached re-reads. An ideal cache cut the bill from ${fmt.usd(tot.uncached)} to ${fmt.usd(tot.cost)}. Most of the tokens on this receipt are the model re-reading.`));
+      `By turn ${AGENT.end}, ${Math.round(share * 100)}% of all tokens on this receipt are cached re-reads. An ideal cache cut the bill from ${fmt.usd(tot.uncached)} to ${fmt.usd(tot.cost)}.`));
 
     this.receipt.replaceChildren(...[h('h3', {}, '3. The agent\'s receipt'),
       h('p', { style: { margin: '0 0 0.5rem' } }, `Here a turn is one model call; one request from a person can take several. The session starts with ${num(AGENT.start)} tokens of instructions and files. Each turn adds ${num(AGENT.perTurn)} new tokens and the model writes ${AGENT.out}.`),
@@ -191,9 +191,9 @@ class CachingB extends Explorable {
   guessCard(now) {
     const fb = h('div', { 'aria-live': 'polite' });
     const opts = [
-      ['About half', false, 'It only goes up from here: every new turn re-reads a longer context, while fresh input and output stay the same size.'],
+      ['About half', false, 'The share keeps rising because every new turn re-reads a longer context, while fresh input and output stay the same size.'],
       [`About ${Math.round(now * 100)}%, like now`, false, 'The re-read part grows every turn, while fresh input and output stay the same size, so the share keeps climbing.'],
-      ['Over 90%', true, 'Right. It is the re-reader\'s problem again: the pile behind each new chapter keeps growing.'],
+      ['Over 90%', true, 'Right. Just like the re-reader, each new turn has a larger pile behind it.'],
     ];
     const box = h('div', { class: 'guess' }, ...opts.map(([label, ok, why]) => h('button', { type: 'button', onclick: () => {
       box.querySelectorAll('button').forEach(b => { b.disabled = true; });

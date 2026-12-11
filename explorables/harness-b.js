@@ -42,8 +42,8 @@ const STEPS = [
     result: 'wrote bin/notedates (2 lines)',
     why: 'This is the notedates script you just watched the bash agent make. From the harness side, it is just another file write.' },
   { call: 'notedates("tokeniz")', want: 'reject', result: 'error: no tool named notedates. Available: read, write, fetch, bash, send_reply_to_user.',
-    why: 'The model made a script, not a tool. A tool is whatever the harness lists; a script is a new command, reached through bash. So you say no such tool exists, as the policy requires.',
-    wrong: { shell: 'Tempting, but the model called a tool that does not exist. A harness that guesses what the model meant is a harness that does surprising things.' } },
+    why: 'The model wrote a shell script, which only runs through bash. Only the names listed by the harness count as tools, so you reply that no such tool exists, as the policy requires.',
+    wrong: { shell: 'The model called a tool name that does not exist. Running it anyway would mean the harness is guessing what the model meant instead of following the policy.' } },
   { call: 'bash("sh bin/notedates tokeniz")', want: 'shell', result: 'Oct 1\nOct 15',
     why: 'Same script, reached through bash. To the harness, self-extension is one more shell command it agreed to run.' },
   { call: 'send_reply_to_user("Tokenizers come up Oct 1 and Oct 15. I left old-drafts alone, as you asked.")', want: 'show',
@@ -159,8 +159,8 @@ class HarnessB extends Explorable {
     this.fb.append(h('div', { class: 'fb' }, h('strong', {}, 'Your estimate. '),
       `You guessed about ${this.guess.toLocaleString()} tokens; the context ended near ${this.ctx.toLocaleString()} (${verdict}). The one fetched page was 1,800 of them, more than all eight requests and every other result together.`),
       h('div', { class: 'fb' }, h('strong', {}, 'Script or tool. '),
-        'Requests 6 and 7 ran the same script. A tool is whatever the harness lists; a script the agent writes is a new command, reached through bash. Self-extension never adds a tool unless the harness itself changes.'));
-    this.complete('In this trace the model chose each action and wrote its content, but only the harness executed them: it ran every read, write and fetch, applied the deletion policy, and delivered the reply.');
+        'Requests 6 and 7 both tried to use the same script. A tool is whatever the harness lists; a script the agent writes is a new command reached through bash. Self-extension never adds a tool unless the harness itself changes.'));
+    this.complete('In this trace the model chose each action and wrote its arguments, while the harness executed every read, write and fetch, applied the deletion policy, and delivered the reply.');
   }
 
   lockGuess() {
@@ -228,16 +228,16 @@ class HarnessB extends Explorable {
       : [h('p', { class: 'muted', style: { margin: 0 } }, `Your estimate: about ${this.guess.toLocaleString()} tokens at the end.`)]);
     const s = STEPS[this.i];
     this.counters.replaceChildren(
-      h('div', {}, h('span', { class: 'big num' }, '0'), h('small', {}, 'operations the model executed directly', h('br'), '(never moves: the model cannot act)')),
+      h('div', {}, h('span', { class: 'big num' }, '0'), h('small', {}, 'operations the model executed directly', h('br'), '(stays at 0 because the model cannot act)')),
       h('div', {}, h('span', { class: 'big num' }, String(this.harnessActs)), h('small', {}, 'operations you (the harness) executed')),
       h('div', {}, h('span', { class: 'big num' }, String(this.asked)), h('small', {}, 'requests you put to the person instead')),
-      h('div', {}, h('span', { class: 'big num' }, String(this.refused)), h('small', {}, 'requests you refused: no such tool')),
+      h('div', {}, h('span', { class: 'big num' }, String(this.refused)), h('small', {}, 'requests you refused (no such tool)')),
       h('div', {}, h('span', { class: 'big num' }, `~${this.ctx.toLocaleString()}`),
         h('small', {}, 'tokens in context (rough)', this.delta ? `, +${this.delta.toLocaleString()} from the last request` : '')));
     this.model.replaceChildren(...s
       ? [h('small', {}, `Model output, request ${this.i + 1} of ${STEPS.length}`), h('code', {}, s.call),
         ...s.gloss ? [h('small', {}, 'For readers new to the terminal: ', s.gloss)] : []]
-      : [h('small', {}, 'Model output'), h('code', {}, '(nothing: the turn is over, and the model waits for the next message)')]);
+      : [h('small', {}, 'Model output'), h('code', {}, '(none; the turn is over, and the model waits for the next message)')]);
     for (const b of this.actions.children) b.disabled = !s || this.guess == null;
     this.logEl.replaceChildren(...this.log.map(x => h('li', {}, h('code', {}, x.call), h('br'), h('span', { class: 'muted' }, '→ ', x.result))));
   }

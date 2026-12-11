@@ -30,9 +30,9 @@ const ROOTS = [
   { id: 'browser', root: 'Your browser', provider: 'Transformers.js in the page',
     text: 'The model runs inside this tab on your graphics chip (WebGPU). The prompt can stay on your device if the page’s code keeps it there. You trust the browser, its extensions, your operating system and the page code it loaded this time (a reload can bring different code); Pouch ships a strict content policy that limits where that code can connect.' },
   { id: 'machine', root: 'Your machine', provider: 'Localhost: oMLX, Ollama, LM Studio',
-    text: 'A server app on your computer answers at localhost with the same kind of API cloud providers offer. You trust your operating system and the server you installed. It sends prompts wherever it is configured to: whether it logs or forwards them is your choice and your responsibility.' },
+    text: 'A server app on your computer answers at localhost with the same kind of API cloud providers offer. You trust your operating system and the server you installed. Because it sends prompts wherever it is configured to, whether it logs or forwards them is your choice and your responsibility.' },
   { id: 'bayleaf', root: 'BayLeaf', provider: 'BayLeaf Sealed (Tinfoil enclaves)',
-    text: 'For models too big for your device. The page encrypts your request to an attested Tinfoil enclave, so BayLeaf carries ciphertext it cannot read. You trust BayLeaf’s page code and the enclave attestation, not an operator’s good intentions, on top of your own browser and device.' },
+    text: 'For models too big for your device. The page encrypts your request to an attested Tinfoil enclave, so BayLeaf relays ciphertext it cannot read. Alongside your own browser and device, you rely on BayLeaf’s page code and the enclave’s hardware attestation.' },
 ];
 
 class HomeA extends Explorable {
@@ -40,7 +40,7 @@ class HomeA extends Explorable {
     question: 'You have an ordinary 16 GB laptop. Can it run an 8-billion-parameter model itself, with no cloud involved?',
     options: [
       { label: 'Yes: a laptop can hold a model that size', correct: true, feedback: 'Right. 8 billion parameters × 4 bits ÷ 8 = 4 GB of weights, plus about 20% working room, about 5 GB. That leaves plenty for the operating system and your other apps.' },
-      { label: 'No: models like that need data-center hardware', feedback: 'Training them does. Running one is another matter: 8 billion × 4 bits ÷ 8 = 4 GB of weights, about 5 GB with working room, which an ordinary laptop holds comfortably. The arithmetic from Act I applies.' },
+      { label: 'No: models like that need data-center hardware', feedback: 'Training them does, while running one takes far less memory. At 4-bit precision, 8 billion × 4 bits ÷ 8 = 4 GB of weights, or about 5 GB with working room, which an ordinary laptop holds comfortably. The arithmetic from Act I applies.' },
     ],
     after: 'Estimate a 70B model’s memory, then change the precision (try one besides 4-bit) and model (and the device, if you like) until a request has taken all three routes: a tab, localhost and BayLeaf Sealed. Read all three trust roots and name your own; every budget and speed here is a rough rule of thumb, and Pouch is experimental.',
   };
@@ -57,7 +57,7 @@ class HomeA extends Explorable {
 
   static literacies = {
     read: 'You interpret a fit table and a route, and read what each trust root asks you to trust.',
-    write: 'You name your own trust roots: the device and software you would actually run a model on.',
+    write: 'You name your own trust roots, the device and software you would actually run a model on.',
     count: 'You estimate a 70B model’s memory at 4-bit before the table shows it, then see how close you came.',
   };
 
@@ -217,7 +217,7 @@ class HomeA extends Explorable {
       : `roughly ${Math.max(1, Math.round(d.bw * 0.7 / (this.model * this.bits / 8)))} tokens per second on this device`;
     const why = route === 'browser' ? `It fits within the roughly ${nice(browserBudget(d.gb))} GB a page can use here.`
       : route === 'machine' ? `A tab can use only about ${nice(browserBudget(d.gb))} GB here${this.guessed ? `; this needs ${nice(n)}` : ''}. It fits within the roughly ${nice(machineBudget(d.gb))} GB a local server can use.`
-      : `More than this device can hold (about ${nice(machineBudget(d.gb))} GB to spare), so it would go to BayLeaf Sealed, if Sealed offers a model that size. Or try a smaller model: it may be enough for the task.`;
+      : `More than this device can hold (about ${nice(machineBudget(d.gb))} GB to spare), so it would go to BayLeaf Sealed, if Sealed offers a model that size. Or try a smaller model, which may be enough for the task.`;
     this.route.replaceChildren(
       h('div', {}, h('strong', {}, `${sizeText(this.model)} at ${this.bits}-bit${this.guessed ? ` needs about ${nice(n)} GB. ` : ': '}`), this.guessed ? '' : 'the table’s memory column stays hidden until you estimate the 70B above. ', why),
       h('div', { style: 'margin-top:.3rem' }, 'Route: ', h('strong', {}, r.provider), `, under ${r.id === 'bayleaf' ? r.root : r.root.toLowerCase()}; ${speed}.`),
@@ -234,7 +234,7 @@ class HomeA extends Explorable {
       { label: 'name your own trust roots', done: this.named },
     ];
     if (steps.every(x => x.done)) {
-      this.complete('By this rough memory check, a model that fits can run on your own device, though you still trust the page or server software you run it with; for what does not fit, a smaller model may be enough, or you can choose a provider built so it cannot read you.');
+      this.complete('By this rough memory check, a model that fits can run on your own device, though you still trust the page or server software running it. For models that do not fit, a smaller model may be enough, or you can use a provider built so it cannot read your requests.');
     } else this.steps(steps);
   }
 }

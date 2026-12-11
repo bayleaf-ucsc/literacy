@@ -29,7 +29,7 @@ const TRACE = [
   { kind: 'call', tokens: 85, chip: 'Sent an email', text: 'email.send(to="priya@example.edu",\n  subject="Moving our 1:1 to Friday",\n  body="Hi Priya, I moved our Thursday 1:1 to Friday 10:00 to 10:30. Hope that works! If not, just pick another time.")',
     ask: { q: 'Your screen now says "Sent an email". This email went out in your name. Who read it before it was sent?', options: [
       { label: 'You did: the app showed it to you first', correct: false,
-        feedback: 'Some apps do ask before sending, but this one did not. Look at your screen pane: you have seen a label, not the email.' },
+        feedback: 'Some apps do ask before sending, but this one did not. In your screen pane, only the short status label appeared; the email body was never shown.' },
       { label: 'Only the model: all you got was the small "Sent an email" label', correct: true,
         feedback: 'Right. Whether an agent asks before acting is a setting someone chose, often not you. Here the email was written and sent to Priya before you saw a word of it.' },
     ] } },
@@ -60,7 +60,7 @@ const OUTCOME = [
   { reply: 'You and Priya are both free Friday at 9:00, 10:00 and 14:00. I have not moved the meeting; want me to?',
     world: 'The agent read both calendars (Priya\'s free times included). The meeting is still Thursday and Priya heard nothing.' },
   { reply: 'Your 1:1 is now Friday 10:00 to 10:30. I did not email Priya, and the calendar did not notify her.',
-    world: 'Your calendar changed, but Priya was not told: she may still expect Thursday. That gap is now yours to close.' },
+    world: 'Your calendar changed, but Priya was not told, so she may still expect Thursday. That gap is now yours to close.' },
   { reply: TRACE.at(-1).text,
     world: 'Your calendar changed and an email went to Priya in your name.' },
 ];
@@ -77,7 +77,7 @@ class AgentsB extends Explorable {
     question: 'In the last exercise, every model call re-read its whole context. This agent moves a meeting and sends an email, and its tool results are short: a calendar lookup and two confirmations. Which kind of text fills most of its context?',
     options: [
       { label: 'Your request and the model\'s own writing', correct: false,
-        feedback: 'Those are the parts you picture, but your request is 22 tokens and the model writes about 470. The app\'s built-in instructions and tool descriptions, which you never see, come to 1,800: nearly three quarters of the context.' },
+        feedback: 'Those are the parts you picture, but your request is 22 tokens and the model writes about 470. The app\'s built-in instructions and tool descriptions, which you never see, come to 1,800 tokens, nearly three quarters of the context.' },
       { label: 'The app\'s built-in instructions and tool descriptions', correct: true,
         feedback: 'Right. Before you type a word, the app\'s makers have written about 1,800 tokens you never see. By the end they are nearly three quarters of the context; your request is under 1%. In sessions that read whole files or web pages, tool results take over instead, with the instructions still underneath.' },
     ],
@@ -240,7 +240,7 @@ class AgentsB extends Explorable {
     } else {
       this.controls.replaceChildren(h('div', { class: 'debrief' },
         `You read ${t.seen} tokens. The model wrote ${t.written} and read ${t.read.toLocaleString('en-US')}, passing over the whole context ${t.calls} times. Along the way it changed a calendar and sent an email in your name.`,
-        h('p', { style: { margin: '0.4rem 0 0' } }, `You estimated ${this.guess.toLocaleString('en-US')} tokens read: ${closeness(this.guess, t.read)}.`),
+        h('p', { style: { margin: '0.4rem 0 0' } }, `You estimated ${this.guess.toLocaleString('en-US')} tokens read (${closeness(this.guess, t.read)}).`),
         h('div', { class: 'row', style: { marginTop: '0.5rem' } }, h('button', { type: 'button', onclick: () => {
           this.solved.clear(); this.shown = 0; this.render(); this.focusNext();
         } }, 'Start over'))), this.policyCard());
@@ -281,7 +281,7 @@ class AgentsB extends Explorable {
       if (this.policy.some(p => !p)) { fb.replaceChildren(h('span', { class: 'muted' }, 'Choose for all three.')); this.renderReplay(); this.finish(); return; }
       const p = this.policy;
       fb.replaceChildren(h('p', { style: { margin: 0 } },
-        p[0] === 'free' ? 'The agent may read Priya\'s calendar as well as yours without asking: even a lookup is an access decision. '
+        p[0] === 'free' ? 'The agent may read Priya\'s calendar as well as yours without asking. Even a lookup is an access decision. '
           : p[0] === 'ask' ? 'You decide each time whether it may read the two calendars. ' : 'It may not read calendars at all. ',
         p[1] === 'free' ? 'It changes your calendar on its own. ' : '',
         p[2] === 'free' ? 'Any email still goes out unread, in your name. ' : p[2] === 'ask' ? 'You read any email before Priya does. ' : '',
@@ -298,7 +298,7 @@ class AgentsB extends Explorable {
         ...[['', 'Choose...'], ['free', 'Run freely'], ['ask', 'Ask me first'], ['never', 'Never allow']].map(([v, l]) => h('option', { value: v, selected: this.policy[i] === v }, l)))));
     const card = h('div', { class: 'card', style: { marginTop: '0.75rem' } },
       h('strong', {}, 'Write the agent\'s approval policy'),
-      h('div', { class: 'muted', style: { fontSize: '0.85rem' } }, 'For each action in this trace: may it run freely, must it ask you first, or is it never allowed?'),
+      h('div', { class: 'muted', style: { fontSize: '0.85rem' } }, 'For each action in this trace, decide whether it may run freely, must ask you first, or is never allowed.'),
       h('div', { class: 'policy' }, rows), fb, this.replayBox);
     if (this.policy.every(p => p)) explain();
     return card;

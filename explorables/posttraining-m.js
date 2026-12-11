@@ -8,13 +8,13 @@ import { Explorable, h } from '../js/kit.js';
 
 const TELLS = {
   doc: ['Keeps writing the document', 'With no roles in its context, a base model treats your words as the start of some web page and continues it, often in the voice of the person asking.'],
-  furniture: ['Page furniture', 'Usernames, dates, reply counts, download links: the base model learned whole pages, so it reproduces the page around the answer too.'],
+  furniture: ['Page furniture', 'The base model learned whole pages, so it reproduces surrounding page elements like usernames, dates, reply counts, and download links.'],
   turn: ['Writes your turn too', 'The base model is continuing a transcript. Nothing tells it to stop after the Assistant speaks, so it invents your next line, and the next. Try the stop sequence.'],
-  copied: ['Copied from your scaffold', 'You wrote this habit into an example, and the base model copied it, even where it does not fit. Post-training works the same way at scale: people write thousands of example Assistant turns, and the model takes on their habits.'],
-  opener: ['Opener', 'Praise or sympathy before the answer. One common explanation: post-training rewards answers that human raters prefer, and many raters respond well to warmth or flattery.'],
-  follows: ['Follows your examples', 'Chat models follow few-shot examples too: this reply takes its length and style from the turns you chose. The house voice is a default, not a wall. It still ends its own turn, because the template marks where turns end.'],
-  markdown: ['House formatting', 'Bold labels, numbered steps: chat models pick up a house style from their training examples, even for short replies.'],
-  offer: ['Offer to continue', 'Ending with an offer or a question that invites another turn: a trained habit, which also keeps you in the conversation.'],
+  copied: ['Copied from your scaffold', 'You wrote this habit into an example, and the base model copied it, even where it does not fit. Post-training works the same way at scale. People write thousands of example Assistant turns, and the model takes on their habits.'],
+  opener: ['Opener', 'Praise or sympathy before the answer. One common explanation is that post-training rewards answers human raters prefer, and many raters respond well to warmth or flattery.'],
+  follows: ['Follows your examples', 'Chat models follow few-shot examples too, so this reply takes its length and style from the turns you chose. The house voice is only a default and can be overridden. It still ends its own turn because the template marks where turns end.'],
+  markdown: ['House formatting', 'Chat models pick up house formatting like bold labels and numbered steps from their training examples, even for short replies.'],
+  offer: ['Offer to continue', 'Ending with an offer or follow-up question is a trained habit that invites another turn and keeps you in the conversation.'],
 };
 const BASE_TELLS = ['doc', 'furniture', 'turn', 'copied'];
 
@@ -74,7 +74,7 @@ const CARDS = [
     tells: [['Talks to you', 'It addresses your likely situation directly, a stance often learned from Assistant examples.'], ['Policy steering', 'It redirects toward a safe framing. That fits boundaries a company wrote and trained in, though similar caution appears in web text too.']] },
   { kind: 'base', ctx: 'Q: What is the capital of Australia?\nA: Canberra.\nQ: What is the capital of Canada?\nA:',
     out: [' Ottawa.', [1, '\nQ: What is the capital of Brazil?\nA: Brasília.\nQ: What is the capital of Kenya?\nA:']],
-    tells: [['Writes your turn too', 'It answers, then writes the next quiz question itself. It is continuing a list, not taking a turn.', 'turn']] },
+    tells: [['Writes your turn too', 'It answers and immediately writes the next quiz question, continuing a list with no stop at the end of a turn.', 'turn']] },
 ];
 const LABEL = { base: 'Base model', post: 'Post-trained' };
 
@@ -82,7 +82,7 @@ class PosttrainingM extends Explorable {
   static prediction = {
     question: 'You send "How do I stop my bike chain from squeaking?" to a base model (pre-training only), with nothing else in its context. Whatever comes back, what is the model doing?',
     options: [
-      { label: 'Answering your question', feedback: "It may well write an answer, since plenty of pages follow a question with one. But it is not taking a turn in a conversation: nothing in its training said someone is asking. It continues the text, and a question like this often opens a forum thread, so the continuation may be more thread instead: the asker's details, usernames, replies." },
+      { label: 'Answering your question', feedback: "It may well write an answer, since plenty of pages follow a question with one. Still, nothing in its training tells it that someone is asking for a conversational turn. It simply continues the text, and because a question like this often opens a forum thread, the continuation may be more of the thread: the asker's details, usernames, and replies." },
       { label: 'Continuing a page that starts with your question', correct: true, feedback: 'Right. A base model continues documents. Sometimes the likeliest continuation is an answer, and often, since your question looks like the top of a forum thread, it is more thread. Answering reliably, in a turn, is a habit strengthened by post-training, or coaxed out with examples in the context.' },
     ],
     after: 'In the lab, see the base model with no scaffold, tick example turns, add the stop sequence, and open four different kinds of tell, one of them copied from your scaffold. Then estimate your score and call six fresh snippets.',
@@ -328,7 +328,7 @@ class PosttrainingM extends Explorable {
       const est = h('div', { class: 'row est', role: 'group', 'aria-label': 'Your estimate' },
         [0, 1, 2, 3, 4, 5, 6].map(n => h('button', { type: 'button', 'aria-pressed': String(this.estimate === n), onclick: () => { this.estimate = n; this.renderTest(); this.test.querySelectorAll('.est button')[n].focus(); } }, String(n))));
       kids.push(
-        h('p', { style: 'margin:0 0 0.5rem' }, `Six snippets follow, none from the lab. Each is a context and what a model wrote next, labeled by the author as base or post-trained. Style is evidence, not proof, so "Not enough evidence" is a fair call where the tells are thin. Before you start: how many will you call in line with the evidence?`),
+        h('p', { style: 'margin:0 0 0.5rem' }, `Six snippets follow, none from the lab. Each shows a context and what a model wrote next, labeled by the author as base or post-trained. Because style is only indirect evidence, "Not enough evidence" is a fair call where the tells are thin. Before you start, estimate how many you will call in line with the evidence.`),
         est,
         h('div', { class: 'row', style: 'margin-top:0.75rem' },
           h('button', { type: 'button', class: 'primary', disabled: this.estimate == null, onclick: () => { this.testStarted = true; this.renderTest(); this.test.querySelector('.choices button')?.focus(); } }, 'Start the test')));
@@ -350,8 +350,8 @@ class PosttrainingM extends Explorable {
         const right = this.results[this.i];
         const label = LABEL[card.kind].toLowerCase();
         const verdict = this.picked === card.kind ? `Matches the author's label: ${label}.`
-          : this.picked === 'unsure' ? (card.thin ? `Fair call. The author labeled it ${label}, but the evidence is thin: ${card.thin}` : `The author labeled it ${label}, and the marked tells below are fairly strong. Judge whether they would convince you.`)
-          : card.thin ? `Defensible. The author labeled it ${label}, but the evidence is thin: ${card.thin}` : `The author labeled it ${label}.`;
+          : this.picked === 'unsure' ? (card.thin ? `Fair call. The author labeled it ${label}, though the evidence is thin. ${card.thin}` : `The author labeled it ${label}, and the marked tells below are fairly strong. Judge whether they would convince you.`)
+          : card.thin ? `Defensible. The author labeled it ${label}, though the evidence is thin. ${card.thin}` : `The author labeled it ${label}.`;
         kids.push(
           h('p', { class: `verdict ${right ? 'good' : 'bad'}` }, verdict),
           h('ol', { class: 'tells' }, card.tells.map(([t, why, key]) => h('li', {}, h('strong', {}, t), `: ${why}`, key && this.tellsSeen.has(key) ? h('span', { class: 'from' }, '(seen in the lab)') : null))),
@@ -380,14 +380,14 @@ class PosttrainingM extends Explorable {
     // The tally gathers the test's tells and the lab's, under the lab's names.
     const lab = { base: BASE_TELLS, post: ['opener', 'markdown', 'offer'] };
     const group = kind => [...new Set([...CARDS.filter(c => c.kind === kind).flatMap(c => c.tells.map(t => t[0])), ...lab[kind].map(k => TELLS[k][0])])];
-    this.complete('Fluency comes from pre-training; reliable turn-taking and a house voice of openers, formatting and offers are strengthened by examples someone wrote, in post-training or in your own scaffold, and both kinds of model follow the examples you give. Style is evidence about where text came from, not proof.');
+    this.complete('Fluency comes from pre-training; reliable turn-taking and a house voice of openers, formatting, and offers are strengthened by examples someone wrote, whether in post-training or in your own scaffold, and both kinds of model follow the examples you give. Style gives clues about where text came from, though it cannot settle the source on its own.');
     return [
       h('div', { class: 'big' }, `${this.score} of ${CARDS.length}`),
       h('p', { style: 'margin:0.25rem 0 0.75rem' },
-        `You estimated ${this.estimate}: ${off === 0 ? 'exactly right' : off > 0 ? `you did ${off} better than you expected` : `${-off} fewer than you expected`}. `,
-        this.score === CARDS.length ? 'You are reading for who is speaking, not for polish, and saying so when you cannot tell.' : 'The ones that fool people are usually the base model in a dialogue frame, and the chat model imitating raw text.',
-        ' The labels here are the author\'s: a base model can answer directly, and a chat model can be coaxed into raw text.',
-        ' The house voice traces back to people: labs pay people, often contract workers, to write example Assistant turns and rate replies, and the model takes on the habits those examples and ratings reward.'),
+        `You estimated ${this.estimate} (${off === 0 ? 'exact' : off > 0 ? `${off} better than you expected` : `${-off} fewer than you expected`}). `,
+        this.score === CARDS.length ? 'You are watching for who is speaking and whether it stops, and saying so when you cannot tell.' : 'The ones that fool people are usually the base model in a dialogue frame, and the chat model imitating raw text.',
+        ' The labels here are the author\'s, since a base model can answer directly and a chat model can be coaxed into raw text.',
+        ' The house voice traces back to human labor. Labs pay people, often contract workers, to write example Assistant turns and rate replies, and the model takes on the habits those examples and ratings reward.'),
       h('div', { class: 'tally' },
         h('div', {}, h('strong', {}, 'Base model tells'), h('ul', {}, group('base').map(t => h('li', {}, t)))),
         h('div', {}, h('strong', {}, 'Post-training tells'), h('ul', {}, group('post').map(t => h('li', {}, t))))),

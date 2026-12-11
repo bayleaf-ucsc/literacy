@@ -967,7 +967,7 @@ class LitRoots extends HTMLElement {
       el('div', { class: 'lit-roots-stats' },
         el('div', {}, el('strong', {}, `${answered.length} of ${all.length}`), ' stances taken'),
         el('div', {}, el('strong', {}, String(own)), ' in your own words')),
-      el('p', {}, 'This is a record, not a score. Agreeing, disagreeing and declining are all ways of taking part. Change anything you have outgrown: each line links back to its scene.'),
+      el('p', {}, 'This record carries no score. Agreeing, disagreeing and declining all count as taking part. Each line links back to its scene if you want to revise an answer you have outgrown.'),
       record,
       el('h2', {}, 'Write it down, if you want to'),
       el('p', {}, 'Tick the statements you want your own agents to know. Only ticked lines go into the AGENTS.md below, and you can edit it freely. It never leaves this browser unless you copy or download it.'),

@@ -62,10 +62,10 @@ const MARK = { true: 'met', false: 'missed', null: 'not tried' };
 
 // Which setting the learner would pick for this request. Two are defensible.
 const CHOICE = {
-  '00': { ok: false, why: 'Fast, but it made up the availability: nothing it said about 2pm came from the booking system.' },
+  '00': { ok: false, why: 'Fast, but it made up the availability; nothing it said about 2pm came from the booking system.' },
   '10': { ok: true, why: 'Defensible. The count is right and it says plainly what it cannot see, so you check the booking page yourself. The model never touches the booking system, and it finishes in a fraction of the time.' },
-  '01': { ok: false, why: 'It looked things up, but answered the wrong question: two rooms for 23 people.' },
-  '11': { ok: true, why: 'Defensible. It found a plan that works, at many times the time and reading, and it now offers to hold rooms: whether it may act on the booking system is a permission you, or someone, grants.' },
+  '01': { ok: false, why: 'It looked things up, but answered the wrong question by offering two rooms for 23 people.' },
+  '11': { ok: true, why: 'Defensible. It found a plan that works, at many times the time and reading. Because it now offers to hold rooms, whether it may act on the booking system becomes a permission you, or someone else, must grant.' },
 };
 const NAME = { '00': 'Both off', '10': 'Reasoning only', '01': 'Tools only', '11': 'Both on' };
 
@@ -100,7 +100,7 @@ class AgentsA extends Explorable {
       { label: 'Once: it reads your request, then keeps going', correct: false,
         feedback: 'That is how a person would do it, holding the thread in mind. But a tool result ends one model call, and the next call starts by reading everything again: instructions, your request, its reasoning, the call and now the result. Two searches make three calls, and three full reads.' },
       { label: 'Three times: once at the start, and again after each search result', correct: true,
-        feedback: 'Right. A tool result ends one model call, and the next starts by reading the whole context from the top, now one result longer. That is where the prologue\'s ratio comes from: every step pays for a full re-read.' },
+        feedback: 'Right. A tool result ends one model call, and the next starts by reading the whole context from the top, now one result longer. That is where the prologue\'s ratio comes from, because every step pays for a full re-read.' },
     ],
     after: 'Estimate the time with both switches on, then try all four switch combinations, open at least one reasoning block, one tool call and one tool result, write the booking search yourself, and choose a setting for this request.',
   };
@@ -221,7 +221,7 @@ class AgentsA extends Explorable {
         this.report();
       } else callFb.replaceChildren(h('strong', { class: 'missed' }, 'Not yet. '),
         !ok[0] || !ok[1] ? 'Check the day and time in the request. ' : '',
-        !ok[2] ? 'The search looks for single rooms, and each holds 8; counting how many to book is the model\'s job, not the tool\'s.' : '');
+        !ok[2] ? 'The search looks for single rooms, and each holds 8. The model decides how many rooms to book after the tool returns what is free.' : '');
     } }, 'Check my call');
     const callCard = h('div', { class: 'card', style: { marginBottom: '0.75rem' } },
       h('strong', {}, 'Your turn to write a tool call'),
@@ -331,7 +331,7 @@ class AgentsA extends Explorable {
     const kinds = ['think', 'call', 'result'].filter(k => this.opened.has(k)).length;
     if (this.tried.size === 4 && this.chose == null && this.chooseBtns && !this.chooseBtns.dataset.open) {
       this.chooseBtns.dataset.open = '1';
-      this.chooseHint.textContent = 'All four tried: choose one. Two of the four hold up for this request; find one.';
+      this.chooseHint.textContent = 'All four tried. Two of the four hold up for this request; pick one.';
       this.chooseBtns.querySelectorAll('button').forEach(b => { b.disabled = this.rejected.has(b.dataset.k); });
     }
     this.persist();
@@ -347,7 +347,7 @@ class AgentsA extends Explorable {
       // Trying both on is what checks the estimate: one step, not two.
       ...Object.keys(NAME).map(k => ({ label: k === '11' ? 'try both on, to check your estimate' : `try ${NAME[k].toLowerCase()}`, done: this.tried.has(k) })),
       ...Object.keys(BLK).map(k => ({ label: BLK[k], done: this.opened.has(k) })),
-      { label: this.rejected.size ? 'choose another setting for this request: that one did not hold up' : 'choose a setting for this request', done: this.chose != null },
+      { label: this.rejected.size ? 'choose another setting for this request (that one did not hold up)' : 'choose a setting for this request', done: this.chose != null },
     ]);
   }
 }
